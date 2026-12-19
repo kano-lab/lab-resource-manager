@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.2.1](https://github.com/kano-lab/lab-resource-manager/compare/v3.2.0...v3.2.1) - 2026-12-19
+
+### Fixed
+
+- use the aws-lc-rs crypto provider instead of ring's ([#213](https://github.com/kano-lab/lab-resource-manager/pull/213))
+
 ## [3.2.0](https://github.com/kano-lab/lab-resource-manager/compare/v3.1.1...v3.2.0) - 2026-12-12
 
 ### Added
