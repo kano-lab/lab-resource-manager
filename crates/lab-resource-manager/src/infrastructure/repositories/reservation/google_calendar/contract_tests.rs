@@ -29,6 +29,8 @@
 //!   たったものを次の実行の始めに消す
 //! - カレンダーは書いた直後の一覧に現れないことがあり、一時的なエラー（429・5xx）も返すため、
 //!   読んで確かめるところは待って再試行する
+//! - 並列に書くと回数の上限（403 `rateLimitExceeded`）で断られることがあるため、そのときは
+//!   読み書きとも待ってやり直す（[`Recording`]）
 
 use super::event_gateway::{CalendarEventGateway, GoogleCalendarEventGateway};
 use super::repository::GoogleCalendarReservationRepository;
@@ -67,11 +69,63 @@ const TIME_ZONE: &str = "Asia/Tokyo";
 /// 前の実行の残りを、この実行ですでに掃除したか
 static SWEPT: AtomicBool = AtomicBool::new(false);
 
+/// 書き込みの回数の上限に当たったとき、やり直す回数（最初の1回を含む）
+const RATE_LIMITED_TRIES: u32 = 6;
+
 /// 作ったイベントを覚えておくゲートウェイ（後片付けのため）
+///
+/// 本物のカレンダーでは、回数の上限に当たって断られた呼び出しを、待ってやり直す。
+/// 並列に走るテストが同じカレンダーに書くと、Googleは403（`rateLimitExceeded`）で断る。
+/// 断られた書き込みは反映されないので、やり直しても同じ書き込みが2度起きることはない。
 struct Recording {
     inner: Arc<dyn CalendarEventGateway>,
     /// 作ったイベント（カレンダーID, イベントID）
     created: Mutex<Vec<(String, String)>>,
+    /// 回数の上限に当たったら待ってやり直すか（本物のカレンダーだけ）
+    retries_rate_limited: bool,
+}
+
+impl Recording {
+    /// `call`を呼び、回数の上限で断られたら、待ってやり直す
+    async fn patiently<T, F, Fut>(&self, mut call: F) -> Result<T, RepositoryError>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<T, RepositoryError>>,
+    {
+        let tries = if self.retries_rate_limited {
+            RATE_LIMITED_TRIES
+        } else {
+            1
+        };
+        let mut attempt = 0;
+        loop {
+            match call().await {
+                Err(error) if attempt + 1 < tries && is_rate_limited(&error) => {
+                    tokio::time::sleep(backoff(attempt)).await;
+                    attempt += 1;
+                }
+                outcome => return outcome,
+            }
+        }
+    }
+}
+
+/// Google Calendar APIが回数の上限で断ったか
+fn is_rate_limited(error: &RepositoryError) -> bool {
+    match error {
+        RepositoryError::ConnectionError(message) => {
+            message.contains("rateLimitExceeded") || message.contains("429")
+        }
+        _ => false,
+    }
+}
+
+/// `attempt`回目に断られたあとに待つ時間（1, 2, 4, 8, 16秒に、最大1秒の揺らぎを足す）
+///
+/// 同時に断られたテストが同時にやり直して、また断られないよう揺らぎを入れる。
+fn backoff(attempt: u32) -> std::time::Duration {
+    let jitter = (uuid::Uuid::new_v4().as_u128() % 1000) as u64;
+    std::time::Duration::from_millis((1000 << attempt.min(4)) + jitter)
 }
 
 #[async_trait]
@@ -82,8 +136,7 @@ impl CalendarEventGateway for Recording {
         time_min: DateTime<Utc>,
         time_max: Option<DateTime<Utc>>,
     ) -> Result<Vec<Event>, RepositoryError> {
-        self.inner
-            .list_events(calendar_id, time_min, time_max)
+        self.patiently(|| self.inner.list_events(calendar_id, time_min, time_max))
             .await
     }
 
@@ -92,7 +145,8 @@ impl CalendarEventGateway for Recording {
         calendar_id: &str,
         ical_uid: &str,
     ) -> Result<Vec<Event>, RepositoryError> {
-        self.inner.list_series(calendar_id, ical_uid).await
+        self.patiently(|| self.inner.list_series(calendar_id, ical_uid))
+            .await
     }
 
     async fn get_event(
@@ -100,7 +154,8 @@ impl CalendarEventGateway for Recording {
         calendar_id: &str,
         event_id: &str,
     ) -> Result<Option<Event>, RepositoryError> {
-        self.inner.get_event(calendar_id, event_id).await
+        self.patiently(|| self.inner.get_event(calendar_id, event_id))
+            .await
     }
 
     async fn insert_event(
@@ -108,7 +163,9 @@ impl CalendarEventGateway for Recording {
         calendar_id: &str,
         event: Event,
     ) -> Result<Event, RepositoryError> {
-        let created = self.inner.insert_event(calendar_id, event).await?;
+        let created = self
+            .patiently(|| self.inner.insert_event(calendar_id, event.clone()))
+            .await?;
         if let Some(id) = created.id.clone() {
             self.created
                 .lock()
@@ -125,9 +182,11 @@ impl CalendarEventGateway for Recording {
         event: Event,
         version: &str,
     ) -> Result<Event, RepositoryError> {
-        self.inner
-            .update_event(calendar_id, event_id, event, version)
-            .await
+        self.patiently(|| {
+            self.inner
+                .update_event(calendar_id, event_id, event.clone(), version)
+        })
+        .await
     }
 
     async fn delete_event(
@@ -136,8 +195,7 @@ impl CalendarEventGateway for Recording {
         event_id: &str,
         version: &str,
     ) -> Result<(), RepositoryError> {
-        self.inner
-            .delete_event(calendar_id, event_id, version)
+        self.patiently(|| self.inner.delete_event(calendar_id, event_id, version))
             .await
     }
 }
@@ -162,6 +220,7 @@ impl Calendar {
             gateway: Arc::new(Recording {
                 inner: gateway,
                 created: Mutex::new(Vec::new()),
+                retries_rate_limited: real,
             }),
             calendar_id,
             service_account_email,
@@ -1048,4 +1107,72 @@ contract!(a_weekly_event_keeps_its_local_time_across_daylight_saving_time);
 /// このクレートは`crates/lab-resource-manager`にあるため、2つ上がリポジトリ直下になる。
 fn repository_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+mod waiting_out_rate_limits {
+    use super::*;
+    use std::sync::atomic::AtomicU32;
+
+    fn recording(retries_rate_limited: bool) -> Recording {
+        Recording {
+            inner: Arc::new(FakeCalendarEventGateway::new(Vec::new())),
+            created: Mutex::new(Vec::new()),
+            retries_rate_limited,
+        }
+    }
+
+    fn rate_limited() -> RepositoryError {
+        RepositoryError::ConnectionError(
+            r#"Calendar API error 403 Forbidden: {"error": {"errors": [{"domain": "usageLimits", "reason": "rateLimitExceeded"}], "code": 403}}"#
+                .to_string(),
+        )
+    }
+
+    /// 最初の`failures`回は`error`で断り、そのあとは成功する呼び出し
+    async fn call_failing(
+        gateway: &Recording,
+        failures: u32,
+        error: fn() -> RepositoryError,
+    ) -> (Result<(), RepositoryError>, u32) {
+        let calls = AtomicU32::new(0);
+        let outcome = gateway
+            .patiently(|| async {
+                if calls.fetch_add(1, Ordering::SeqCst) < failures {
+                    Err(error())
+                } else {
+                    Ok(())
+                }
+            })
+            .await;
+        (outcome, calls.load(Ordering::SeqCst))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_rate_limited_call_is_tried_again_until_it_goes_through() {
+        let (outcome, calls) = call_failing(&recording(true), 2, rate_limited).await;
+        assert!(outcome.is_ok());
+        assert_eq!(calls, 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn it_gives_up_after_a_bounded_number_of_tries() {
+        let (outcome, calls) = call_failing(&recording(true), u32::MAX, rate_limited).await;
+        assert!(outcome.is_err_and(|error| is_rate_limited(&error)));
+        assert_eq!(calls, RATE_LIMITED_TRIES);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn other_errors_are_returned_at_once() {
+        let (outcome, calls) =
+            call_failing(&recording(true), 1, || RepositoryError::Conflict).await;
+        assert!(matches!(outcome, Err(RepositoryError::Conflict)));
+        assert_eq!(calls, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_fake_gateway_is_never_retried() {
+        let (outcome, calls) = call_failing(&recording(false), 1, rate_limited).await;
+        assert!(outcome.is_err());
+        assert_eq!(calls, 1);
+    }
 }
