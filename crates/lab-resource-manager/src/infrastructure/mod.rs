@@ -20,4 +20,5 @@ pub mod resource_collection_access;
 pub mod resource_usage_observer;
 pub mod slack_button_actions;
 pub mod slack_direct_message;
+pub mod tls;
 pub mod unauthorized_usage_notifier;

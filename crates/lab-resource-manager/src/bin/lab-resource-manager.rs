@@ -5,6 +5,7 @@
 
 use lab_resource_manager::bootstrap;
 use lab_resource_manager::infrastructure::config::{load_config, load_from_env};
+use lab_resource_manager::infrastructure::tls;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -16,10 +17,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
-    // rustls暗号化プロバイダの初期化
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
+    tls::install_crypto_provider();
 
     let app_config = load_from_env()?;
     let (resource_config, storage_config) = load_config(&app_config.resource_config_path)?;
