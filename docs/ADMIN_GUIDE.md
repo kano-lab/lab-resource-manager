@@ -146,7 +146,8 @@ notification destinations. The `[storage]` section maps resource names to their 
 or only among NVLink-connected devices. Startup fails if `memory_gb` is 0, if an NVLink group lists fewer than two
 devices, or if it lists a device that is not configured.
 
-**Room capacity**: `capacity` is optional. A room search by number of people shows rooms whose capacity is at least that number; rooms without a capacity are always shown. Startup fails if `capacity` is 0.
+**Room capacity**: `capacity` is optional. A room search by number of people shows rooms whose capacity is at
+least that number; rooms without a capacity are always shown. Startup fails if `capacity` is 0.
 
 **Timezone Configuration**: You can optionally specify a timezone for each notification
 destination using IANA timezone names (e.g., `Asia/Tokyo`, `America/New_York`,
