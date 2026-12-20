@@ -103,10 +103,6 @@ where
                 crate::interface::slack::view_submissions::link_user::handle(self, view_submission)
                     .await
             }
-            Some(CALLBACK_RESERVE_SUBMIT) => {
-                crate::interface::slack::view_submissions::reserve::handle(self, view_submission)
-                    .await
-            }
             Some(CALLBACK_FIND_CONFIRM) => {
                 crate::interface::slack::view_submissions::find_confirm::handle(
                     self,
@@ -225,7 +221,7 @@ where
         Ok(())
     }
 
-    /// モーダル内のインタラクションをルーティング（リソースタイプ変更、サーバー選択など）
+    /// モーダル内のインタラクションをルーティング（「空きを探す」画面、リンク対象の種類の選択）
     async fn route_modal_interactions(
         &self,
         block_actions: &SlackInteractionBlockActionsEvent,
@@ -238,9 +234,7 @@ where
             let action_id = action.action_id.to_string();
 
             match action_id.as_str() {
-                ACTION_RESERVE_RESOURCE_TYPE
-                | ACTION_RESERVE_SERVER_SELECT
-                | ACTION_LINK_TARGET_TYPE => {
+                ACTION_LINK_TARGET_TYPE => {
                     crate::interface::slack::block_actions::modal_state_change::handle(
                         self,
                         block_actions,

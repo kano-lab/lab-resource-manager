@@ -13,7 +13,7 @@
 //! - `find`: 空きを探す画面と予約の確認画面（`/reserve`コマンドに対応）
 //! - `registration`: メールアドレス登録モーダル
 //! - `link_user`: ユーザーリンクモーダル（管理者用）
-//! - `reserve`: 予約枠の変更モーダル
+//! - `reserve`: 予約枠の変更モーダル（予約の通知の「変更」ボタン）
 
 pub mod find;
 pub mod link_user;
