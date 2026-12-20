@@ -362,7 +362,7 @@ cronが停止した場合に古い利用状況を「今も使用中」と誤判�
 | `COMPUTING_GPU_UTILIZATION_PERCENT` | `5` | 計算が走っているとみなす稼働率（%）。`0`にすると押さえたまま計算していない予約の検知が実質的に止まる |
 | `IDLE_HELD_GPU_NOTICES` | `observe` | 押さえたまま計算していない予約を、`notify`（予約者に知らせる）か`observe`（ログに数えるだけ）か |
 | `IDLE_NOTICE_SILENCE_SECS` | `14400` | 一度声をかけてから、次に声をかけるまで置く時間（秒） |
-| `RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS` | `1,2,3,5,8` | Slack DMで提示する利用時間候補（時間、カンマ区切り） |
+| `RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS` | （未設定） | Slack DMで提示する利用時間候補（時間、カンマ区切り）。未設定なら、本人（足りなければ研究室全体）の過去90日の予約の長さから作る。作れなければ `1,2,3,5,8` |
 
 **押さえたまま計算していない予約について**: プロセスが乗っていることは、計算が走っていることを
 意味しません。メモリだけを確保して待機させる使い方（常駐させた推論サーバー、開いたままの

@@ -180,7 +180,7 @@ fn build_reconcile(
     slack: &SlackConnection,
     observer: Arc<SharedFileResourceUsageObserver>,
 ) -> Arc<Reconcile> {
-    Arc::new(ReconcileObservedUsagesUseCase::new(
+    let reconcile = ReconcileObservedUsagesUseCase::new(
         services.reservation_repo.clone(),
         observer,
         services.identity_repo.clone(),
@@ -196,7 +196,13 @@ fn build_reconcile(
         ),
         seconds(app_config.unreserved_usage_threshold_secs),
         app_config.reservation_proposal_duration_candidates.clone(),
-    ))
+    );
+    // 管理者が候補を決めていなければ、利用者の最近の予約の長さから作る
+    if app_config.reservation_proposal_durations_configured {
+        Arc::new(reconcile)
+    } else {
+        Arc::new(reconcile.with_lengths_from_recent_reservations())
+    }
 }
 
 type DetectIdle = DetectIdleReservedSlotsUseCase<
