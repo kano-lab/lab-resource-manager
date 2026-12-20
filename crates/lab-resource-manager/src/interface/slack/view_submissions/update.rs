@@ -8,6 +8,7 @@ use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuer
 use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::constants::*;
 use crate::interface::slack::utility::conflict_message;
+use crate::interface::slack::utility::user_feedback;
 use crate::interface::slack::utility::{datetime_parser::parse_datetime, extract_form_data};
 use slack_morphism::prelude::*;
 
@@ -67,15 +68,6 @@ where
         .execute(&slot_id, &holder_email, Some(time_period), notes)
         .await;
 
-    // channel_id を取得
-    let channel_id = app
-        .user_channel_map()
-        .read()
-        .unwrap()
-        .get(&user_id)
-        .cloned()
-        .ok_or("セッションの有効期限が切れました。もう一度コマンドを実行してください。")?;
-
     // エフェメラルメッセージで結果を送信
     let message_text = match update_result {
         Ok(_) => "✅ 予約を更新しました".to_string(),
@@ -102,14 +94,8 @@ where
         }
     };
 
-    let ephemeral_req = SlackApiChatPostEphemeralRequest::new(
-        channel_id,
-        user_id.clone(),
-        SlackMessageContent::new().with_text(message_text),
-    );
-
-    let session = app.slack_client().open_session(app.bot_token());
-    session.chat_post_ephemeral(&ephemeral_req).await?;
+    // 結果は本人に必ず届ける（チャンネルに出せなければ DM）
+    user_feedback::tell(app, &user_id, message_text).await;
 
     // モーダルを閉じる
     Ok(None)

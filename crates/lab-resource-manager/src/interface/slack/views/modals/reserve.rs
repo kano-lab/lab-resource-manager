@@ -286,41 +286,57 @@ fn add_datetime_blocks(
     end_date: &str,
     end_time: &str,
 ) {
-    blocks.push(SlackBlock::Input(SlackInputBlock::new(
-        pt!("開始日"),
-        SlackInputBlockElement::DatePicker(
-            SlackBlockDatePickerElement::new()
-                .with_action_id(SlackActionId::new(ACTION_RESERVE_START_DATE.to_string()))
-                .with_initial_date(start_date.to_string()),
-        ),
-    )));
+    blocks.push(SlackBlock::Input(
+        SlackInputBlock::new(
+            pt!("開始日"),
+            SlackInputBlockElement::DatePicker(
+                SlackBlockDatePickerElement::new()
+                    .with_action_id(SlackActionId::new(ACTION_RESERVE_START_DATE.to_string()))
+                    .with_initial_date(start_date.to_string()),
+            ),
+        )
+        // 入力の誤りをこの欄に示すため（form_errors）
+        .with_block_id(SlackBlockId::new(ACTION_RESERVE_START_DATE.to_string())),
+    ));
 
-    blocks.push(SlackBlock::Input(SlackInputBlock::new(
-        pt!("開始時刻"),
-        SlackInputBlockElement::TimePicker(
-            SlackBlockTimePickerElement::new()
-                .with_action_id(SlackActionId::new(ACTION_RESERVE_START_TIME.to_string()))
-                .with_initial_time(start_time.to_string()),
-        ),
-    )));
+    blocks.push(SlackBlock::Input(
+        SlackInputBlock::new(
+            pt!("開始時刻"),
+            SlackInputBlockElement::TimePicker(
+                SlackBlockTimePickerElement::new()
+                    .with_action_id(SlackActionId::new(ACTION_RESERVE_START_TIME.to_string()))
+                    .with_initial_time(start_time.to_string()),
+            ),
+        )
+        // 入力の誤りをこの欄に示すため（form_errors）
+        .with_block_id(SlackBlockId::new(ACTION_RESERVE_START_TIME.to_string())),
+    ));
 
-    blocks.push(SlackBlock::Input(SlackInputBlock::new(
-        pt!("終了日"),
-        SlackInputBlockElement::DatePicker(
-            SlackBlockDatePickerElement::new()
-                .with_action_id(SlackActionId::new(ACTION_RESERVE_END_DATE.to_string()))
-                .with_initial_date(end_date.to_string()),
-        ),
-    )));
+    blocks.push(SlackBlock::Input(
+        SlackInputBlock::new(
+            pt!("終了日"),
+            SlackInputBlockElement::DatePicker(
+                SlackBlockDatePickerElement::new()
+                    .with_action_id(SlackActionId::new(ACTION_RESERVE_END_DATE.to_string()))
+                    .with_initial_date(end_date.to_string()),
+            ),
+        )
+        // 入力の誤りをこの欄に示すため（form_errors）
+        .with_block_id(SlackBlockId::new(ACTION_RESERVE_END_DATE.to_string())),
+    ));
 
-    blocks.push(SlackBlock::Input(SlackInputBlock::new(
-        pt!("終了時刻"),
-        SlackInputBlockElement::TimePicker(
-            SlackBlockTimePickerElement::new()
-                .with_action_id(SlackActionId::new(ACTION_RESERVE_END_TIME.to_string()))
-                .with_initial_time(end_time.to_string()),
-        ),
-    )));
+    blocks.push(SlackBlock::Input(
+        SlackInputBlock::new(
+            pt!("終了時刻"),
+            SlackInputBlockElement::TimePicker(
+                SlackBlockTimePickerElement::new()
+                    .with_action_id(SlackActionId::new(ACTION_RESERVE_END_TIME.to_string()))
+                    .with_initial_time(end_time.to_string()),
+            ),
+        )
+        // 入力の誤りをこの欄に示すため（form_errors）
+        .with_block_id(SlackBlockId::new(ACTION_RESERVE_END_TIME.to_string())),
+    ));
 }
 
 #[cfg(test)]

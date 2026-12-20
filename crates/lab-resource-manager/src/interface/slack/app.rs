@@ -7,6 +7,8 @@ use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuer
 use crate::infrastructure::config::ResourceConfig;
 use crate::interface::slack::dependencies::{SlackRepositories, SlackUseCases};
 use crate::interface::slack::latency::{self, InteractionLatency};
+use crate::interface::slack::utility::user_feedback;
+use crate::interface::slack::view_submissions::form_errors;
 use chrono::{DateTime, Utc};
 use slack_morphism::prelude::*;
 use std::collections::HashMap;
@@ -170,10 +172,23 @@ where
         event: SlackInteractionEvent,
         client: Arc<SlackHyperClient>,
         state: SlackClientEventsUserState,
-    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    ) -> Result<SlackInteractionResponse, Box<dyn std::error::Error + Send + Sync>> {
         let received_at = Instant::now();
         let operation = latency::operation_of(&event);
         debug!("received interaction");
+
+        // 入力の誤りは、受け付ける前にモーダルの上で示す（受け付けるとモーダルは閉じ、入力が消える）
+        if let SlackInteractionEvent::ViewSubmission(view_submission) = &event
+            && let Some(errors) = form_errors::find(view_submission)
+        {
+            debug!(
+                fields = errors.len(),
+                "rejecting the form with input errors"
+            );
+            return Ok(SlackInteractionResponse::ViewSubmission(
+                SlackViewSubmissionResponse::Errors(SlackViewSubmissionErrorsResponse::new(errors)),
+            ));
+        }
 
         let app = state
             .read()
@@ -243,6 +258,15 @@ where
                 }
                 Err(e) => {
                     error!(error = %e, "interaction failed");
+                    // フォームはもう閉じているので、失敗したことを本人に届ける
+                    if let SlackInteractionEvent::ViewSubmission(view_submission) = &event {
+                        user_feedback::tell(
+                            &app,
+                            &view_submission.user.id,
+                            format!("❌ 処理できませんでした: {e}"),
+                        )
+                        .await;
+                    }
                 }
             }
 
@@ -251,7 +275,7 @@ where
             }
         });
 
-        Ok(())
+        Ok(SlackInteractionResponse::Empty)
     }
 
     /// すべてのバックグラウンドタスクの完了を待機

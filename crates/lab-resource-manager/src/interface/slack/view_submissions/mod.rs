@@ -22,10 +22,12 @@
 //!
 //! ## モジュール
 //!
+//! - `form_errors`: 受け付ける前に入力の誤りを見つける（モーダルを開いたまま示す）
 //! - `registration`: メールアドレス登録モーダルの送信処理
 //! - `link_user`: ユーザーリンクモーダルの送信処理
 //! - `reserve`: リソース予約作成モーダルの送信処理
 
+pub mod form_errors;
 pub mod link_user;
 pub mod registration;
 pub mod reserve;
