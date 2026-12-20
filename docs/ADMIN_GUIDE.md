@@ -628,6 +628,21 @@ arriving.
 When monitoring stops, the post-hoc reservation proposals and the idle-reservation
 notices simply go quiet — nobody is told. Check this periodically.
 
+Below that, the reply lists how quickly the bot has answered Slack, per kind of
+operation (slash command name, button `action_id`, or modal `callback_id`): the
+median, the 99th percentile and the maximum, for the last hour and since start.
+The time runs from receiving the operation to finishing it, including the calls the
+bot makes to Slack and Google Calendar on the way. Percentiles are read from a
+histogram and may be shown up to about 19% high. The figures are kept in memory and
+start over when the bot restarts.
+
+```text
+⏱️ 応答時間（操作を受け取ってから処理を終えるまで。Slack・Google カレンダーとの通信を含む）
+
+• `/free`　直近1時間: 12回 中央値 40ms・99% 95ms・最大 95ms ／ 起動から: 80回 中央値 38ms・99% 120ms・最大 140ms
+• `free_show_day`　直近1時間: 3回 中央値 610ms・99% 840ms・最大 840ms ／ 起動から: 20回 中央値 580ms・99% 1.2s・最大 1.2s
+```
+
 Using the command requires registering the `/lrm-status` slash command in your Slack
 app settings ([api.slack.com/apps](https://api.slack.com/apps) → your app → Slash
 Commands).

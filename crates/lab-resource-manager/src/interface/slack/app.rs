@@ -6,10 +6,12 @@ use crate::application::idle_notice_log::IdleNoticeLog;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::infrastructure::config::ResourceConfig;
 use crate::interface::slack::dependencies::{SlackRepositories, SlackUseCases};
+use crate::interface::slack::latency::{self, InteractionLatency};
 use chrono::{DateTime, Utc};
 use slack_morphism::prelude::*;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
+use std::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, error, info, warn};
@@ -43,6 +45,8 @@ where
     /// このプロセスが動き始めた時刻（稼働時間の起点）
     started_at: DateTime<Utc>,
     user_channel_map: Arc<RwLock<HashMap<SlackUserId, SlackChannelId>>>,
+    /// 操作の応答時間の記録
+    latency: InteractionLatency,
     task_tracker: TaskTracker,
     http_client: reqwest::Client,
 }
@@ -74,6 +78,7 @@ where
             app_token,
             started_at: Utc::now(),
             user_channel_map: Arc::new(RwLock::new(HashMap::new())),
+            latency: InteractionLatency::new(),
             task_tracker: TaskTracker::new(),
             http_client: reqwest::Client::new(),
         }
@@ -131,6 +136,7 @@ where
         _client: Arc<SlackHyperClient>,
         state: SlackClientEventsUserState,
     ) -> Result<SlackCommandEventResponse, Box<dyn std::error::Error + Send + Sync>> {
+        let received_at = Instant::now();
         // ハンドラの結果ログでも使うため、イベントを渡す前に控えておく
         let command = event.command.to_string();
         debug!(command = %command, "received slash command");
@@ -142,7 +148,10 @@ where
             .ok_or("App の状態が見つかりません")?
             .clone();
 
-        match app.route_slash_command(event).await {
+        let result = app.route_slash_command(event).await;
+        app.latency.record(&command, received_at.elapsed());
+
+        match result {
             Ok(response) => {
                 debug!("slash command handled");
                 Ok(response)
@@ -162,6 +171,8 @@ where
         client: Arc<SlackHyperClient>,
         state: SlackClientEventsUserState,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let received_at = Instant::now();
+        let operation = latency::operation_of(&event);
         debug!("received interaction");
 
         let app = state
@@ -234,6 +245,10 @@ where
                     error!(error = %e, "interaction failed");
                 }
             }
+
+            if let Some(operation) = &operation {
+                app.latency.record(operation, received_at.elapsed());
+            }
         });
 
         Ok(())
@@ -276,6 +291,10 @@ where
 
     pub fn user_channel_map(&self) -> &Arc<RwLock<HashMap<SlackUserId, SlackChannelId>>> {
         &self.user_channel_map
+    }
+
+    pub fn latency(&self) -> &InteractionLatency {
+        &self.latency
     }
 
     pub fn task_tracker(&self) -> &TaskTracker {
