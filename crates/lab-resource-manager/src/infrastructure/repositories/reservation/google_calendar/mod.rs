@@ -9,7 +9,8 @@ mod repository;
 #[cfg(test)]
 pub(super) mod repository_tests;
 mod requirement_line;
+mod sharing_line;
 #[cfg(test)]
-mod requirement_storage_tests;
+mod terms_storage_tests;
 
 pub use repository::GoogleCalendarReservationRepository;

@@ -9,7 +9,7 @@ use crate::application::usecases::{
     CancelReservationUseCase, CancelReservedSlotUseCase, CheckResourceAvailabilityUseCase,
     CreateReservationUseCase, EndReservedSlotEarlyUseCase, GetReservationUseCase,
     GetReservedSlotUseCase, ListReservedSlotsHeldByUseCase, ListReservedSlotsUseCase,
-    UpdateReservedSlotUseCase,
+    ReservationTerms, UpdateReservedSlotUseCase,
 };
 use crate::domain::aggregates::reservation::{ReservationEvent, ReservationId, ReservedSlotId};
 use crate::domain::common::EmailAddress;
@@ -248,7 +248,9 @@ where
         }
     }
 
-    #[tool(description = "単発予約を作る（GPUサーバーまたは部屋）")]
+    #[tool(
+        description = "単発予約を作る（GPUサーバーまたは部屋）。sharing で、他の人が同じリソースを同じ時間に予約してよいかを決められる（exclusive: 使わせない、shared: shared どうしなら重なってよい、yieldable: 重ねられたら重なった時間を譲る）"
+    )]
     async fn create_reservation(
         &self,
         Extension(parts): Extension<http::request::Parts>,
@@ -269,7 +271,13 @@ where
         match self
             .usecases
             .create_reservation
-            .execute(caller, time_period, &selection, params.notes)
+            .execute_with_terms(
+                caller,
+                time_period,
+                &selection,
+                params.notes,
+                ReservationTerms::new(None, params.sharing.into()),
+            )
             .await
         {
             Ok(reservation_id) => Ok(success_text(&format!(

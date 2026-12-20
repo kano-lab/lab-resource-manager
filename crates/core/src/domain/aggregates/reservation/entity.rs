@@ -3,7 +3,7 @@ use super::events::ReservationEvent;
 use super::recurring::{ExceptionChange, RecurringSchedule};
 use super::reserved_slot::ReservedSlot;
 use super::value_objects::{
-    GpuRequirement, OccurrenceKey, ReservationId, ReservedSlotId, Resource, Version,
+    GpuRequirement, OccurrenceKey, ReservationId, ReservedSlotId, Resource, Sharing, Version,
 };
 use crate::domain::common::{EmailAddress, TimePeriod};
 use chrono::{DateTime, Utc};
@@ -24,6 +24,7 @@ pub struct Reservation {
     holder_email: EmailAddress,
     resources: Vec<Resource>,
     requirement: Option<GpuRequirement>,
+    sharing: Sharing,
     notes: Option<String>,
     schedule: Schedule,
     status: ReservationStatus,
@@ -113,6 +114,7 @@ impl Reservation {
             holder_email,
             resources,
             requirement: None,
+            sharing: Sharing::default(),
             notes,
             schedule,
             status: ReservationStatus::Active,
@@ -145,6 +147,16 @@ impl Reservation {
     /// 押さえるリソースを取得
     pub fn resources(&self) -> &[Resource] {
         &self.resources
+    }
+
+    /// 他の人が重ねてよいかを決めた予約を返す
+    pub fn with_sharing(self, sharing: Sharing) -> Self {
+        Self { sharing, ..self }
+    }
+
+    /// 他の人が重ねてよいか
+    pub fn sharing(&self) -> Sharing {
+        self.sharing
     }
 
     /// 求めた条件（特定のリソースを指して作った予約なら`None`）
@@ -203,6 +215,7 @@ impl Reservation {
             && self.holder_email == other.holder_email
             && self.resources == other.resources
             && self.requirement == other.requirement
+            && self.sharing == other.sharing
             && self.notes == other.notes
             && self.schedule.has_same_content_as(&other.schedule)
             && self.status == other.status

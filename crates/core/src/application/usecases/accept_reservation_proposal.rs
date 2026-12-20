@@ -1,5 +1,6 @@
 use crate::application::error::ApplicationError;
 use crate::application::{Clock, SystemClock};
+use crate::domain::aggregates::reservation::value_objects::Sharing;
 use crate::domain::aggregates::reservation::{
     OccurrenceKey, Reservation,
     value_objects::{ReservedSlotId, Resource, ResourceCatalog, ResourceSelection},
@@ -117,6 +118,7 @@ impl<R: ReservationRepository + ReservedSlotQuery> AcceptReservationProposalUseC
                 self.repository.as_ref(),
                 &time_period,
                 &resources,
+                Sharing::default(),
                 existing.as_ref().map(|(_, slot_id)| slot_id),
             )
             .await?;

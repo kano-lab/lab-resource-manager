@@ -13,6 +13,7 @@
 //! | 日程 | [`Schedule`] | 予約がいつ時間を押さえるか |
 //! | 単発予約 | [`Schedule::OneTime`] | 日程が期間1つの予約。予約枠を1つ持ち、その予約枠は予約と同じIDを持つ |
 //! | 条件 | [`GpuRequirement`] | 予約者が GPU を求めた言い方（台数かメモリの合計、サーバー、NVLink）。予約は条件を満たす具体的なリソースを押さえ、条件も持つ |
+//! | 他の人の利用 | [`Sharing`] | 他の人が同じリソースを同じ時間に予約してよいか。使わせない（既定）・一緒に使ってよい・譲ってよい |
 //! | 予約枠 | [`ReservedSlot`] | 予約の中の回。予約が実際に押さえている、ひとつながりの時間。予約が日程から求める |
 //! | 予約枠ID | [`ReservedSlotId`] | 予約の外から予約枠を指すID。予約ID ＋ 回の鍵（[`OccurrenceKey`]） |
 //! | 時間の変更 | [`Reservation::reschedule_slot`] | 予約枠の期間を変えること |
@@ -60,5 +61,5 @@ pub use reserved_slot::ReservedSlot;
 pub use value_objects::{
     GpuAmount, GpuMemory, GpuRequirement, NvlinkGroup, OccurrenceKey, RecurrenceEnd,
     RecurrenceFrequency, RecurrenceRule, ReservationId, ReservedSlotId, ResourceCatalog,
-    ResourceSelection, ResourceSelectionError, Version,
+    ResourceSelection, ResourceSelectionError, Sharing, Version,
 };

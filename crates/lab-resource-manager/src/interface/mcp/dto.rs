@@ -10,6 +10,7 @@ use crate::domain::common::TimePeriod;
 use crate::domain::read_models::ReservedSlotView;
 use crate::domain::services::reservation::availability::ResourceAvailability;
 use crate::infrastructure::config::ResourceConfig;
+use crate::interface::mcp::sharing_dto::SharingDto;
 use chrono::{DateTime, Utc, Weekday};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,8 @@ pub struct ReservedSlotDto {
     pub end: DateTime<Utc>,
     pub resources: Vec<String>,
     pub notes: Option<String>,
+    /// 他の人が重ねてよいか
+    pub sharing: SharingDto,
 }
 
 impl From<&ReservedSlotView> for ReservedSlotDto {
@@ -64,6 +67,7 @@ impl From<&ReservedSlotView> for ReservedSlotDto {
             end: slot.time_period().end(),
             resources: slot.resources().iter().map(|r| r.to_string()).collect(),
             notes: slot.notes().cloned(),
+            sharing: slot.sharing().into(),
         }
     }
 }
@@ -215,6 +219,9 @@ pub struct CreateReservationParams {
     /// 備考
     #[serde(default)]
     pub notes: Option<String>,
+    /// 他の人が重ねてよいか（省略時は exclusive）
+    #[serde(default)]
+    pub sharing: SharingDto,
 }
 
 /// `update_reserved_slot`の引数
@@ -497,6 +504,7 @@ mod tests {
             start: Utc::now(),
             end: Utc::now(),
             notes: None,
+            sharing: SharingDto::default(),
         }
     }
 

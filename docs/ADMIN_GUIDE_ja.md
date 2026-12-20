@@ -535,7 +535,7 @@ CA証明書を信頼させること自体は受動的な設定で、誰にも新
 | `list_my_reserved_slots` | 今後60日に重なる自分の予約枠を一覧表示 |
 | `get_reserved_slot` | 予約枠IDを指定して予約枠の詳細を取得 |
 | `get_reservation` | 予約IDを指定して予約の詳細を取得（定期予約なら繰り返しの規則も） |
-| `create_reservation` | 単発予約を作る（GPUサーバーまたは部屋） |
+| `create_reservation` | 単発予約を作る（GPUサーバーまたは部屋）。`sharing` で、他の人が同じリソースを同じ時間に予約してよいかを決める: `exclusive`（既定、使わせない）か `shared`（`shared` どうしなら重なってよい） |
 | `update_reserved_slot` | 自分の予約枠の時間・備考を変更 |
 | `end_reserved_slot_early` | 進行中の自分の予約枠を今の時点で終了し、残り時間を解放 |
 | `cancel_reserved_slot` | 自分の予約枠を1つ取り消す（定期予約の他の予約枠は残る） |

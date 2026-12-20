@@ -1,4 +1,4 @@
-use super::value_objects::OccurrenceKey;
+use super::value_objects::{GpuRequirement, OccurrenceKey};
 use crate::domain::common::{EmailAddress, TimePeriodError};
 use chrono::{DateTime, Utc};
 use std::fmt;
@@ -32,6 +32,8 @@ pub enum ReservationError {
     AlreadyCancelled,
     /// 予約の日程に無い回を指した（取り消した回を含む）
     NoSuchSlot(OccurrenceKey),
+    /// 指定したリソースが、求めた条件を満たさない
+    RequirementNotMet(GpuRequirement),
     /// すでに終わった予約枠を今で終了しようとした
     AlreadyEnded {
         /// 予約枠の終了時刻
@@ -45,6 +47,12 @@ impl fmt::Display for ReservationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ReservationError::InvalidTimePeriod(e) => write!(f, "{}", e),
+            ReservationError::RequirementNotMet(requirement) => {
+                write!(
+                    f,
+                    "指定したリソースは条件（{requirement}）を満たしていません"
+                )
+            }
             ReservationError::NoResourceItems => {
                 write!(f, "資源項目エラー: 少なくとも1つの資源項目が必要です")
             }
