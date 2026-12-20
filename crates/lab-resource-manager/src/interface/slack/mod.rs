@@ -13,6 +13,7 @@
 //! - `app`: 依存性注入を備えたアプリケーションコア
 //! - `dependencies`: ボットが必要とするユースケースとリポジトリの束
 //! - `gateway`: Slackイベントのルーティング（イベント種別に応じたハンドラへの振り分け）
+//! - `latency`: 操作の応答時間の記録（`/lrm-status`で見せる）
 //! - `slash_commands`: スラッシュコマンドハンドラ（`/register-calendar`、`/link-user`）
 //! - `block_actions`: ブロックアクションハンドラ（モーダル内ボタンクリックなど）
 //! - `view_submissions`: モーダル送信ハンドラ（フォーム送信時の処理）
@@ -39,6 +40,7 @@ pub mod block_actions;
 pub mod constants;
 pub mod dependencies;
 pub mod gateway;
+pub mod latency;
 pub mod slack_client;
 pub mod slash_commands;
 pub mod utility;
