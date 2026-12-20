@@ -117,6 +117,21 @@ pub fn get_selected_time(
     None
 }
 
+/// 選択された日時を取得（日時ピッカー）
+pub fn get_selected_date_time(
+    view_submission: &SlackInteractionViewSubmissionEvent,
+    action_id_str: &str,
+) -> Option<chrono::DateTime<chrono::Utc>> {
+    let state = view_submission.view.state_params.state.as_ref()?;
+    state
+        .values
+        .values()
+        .flat_map(|actions| actions.iter())
+        .find(|(action_id, _)| action_id.to_string() == action_id_str)
+        .and_then(|(_, value)| value.selected_date_time.as_ref())
+        .and_then(super::slack_time::from_slack)
+}
+
 /// 複数選択されたオプションの値を取得（チェックボックスまたはマルチセレクトから）
 ///
 /// # 引数

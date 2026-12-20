@@ -6,11 +6,11 @@ use crate::domain::read_models::ReservedSlotView;
 use std::sync::Arc;
 
 /// ユーザーの予約枠一覧を取得するユースケース
-pub struct ListReservedSlotsHeldByUseCase<R: ReservedSlotQuery> {
+pub struct ListReservedSlotsHeldByUseCase<R: ReservedSlotQuery + ?Sized> {
     repository: Arc<R>,
 }
 
-impl<R: ReservedSlotQuery> ListReservedSlotsHeldByUseCase<R> {
+impl<R: ReservedSlotQuery + ?Sized> ListReservedSlotsHeldByUseCase<R> {
     /// 新しいListReservedSlotsHeldByUseCaseインスタンスを作成
     ///
     /// # Arguments

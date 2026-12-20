@@ -26,5 +26,6 @@ pub mod extract_form_data;
 pub mod interaction_reply;
 pub mod reservation_failure;
 pub mod reservation_summary;
+pub mod slack_time;
 pub mod user_feedback;
 pub mod user_resolver;

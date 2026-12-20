@@ -97,12 +97,16 @@ are listed at the bottom; they are re-listed as soon as you change anything.
 Each candidate shows the server and GPUs (with their total memory when known) and the time. Its "予約"
 button opens a confirmation where you choose:
 
+- **Start and end** (開始・終了): prefilled from the candidate; you can change them there
 - **Others** (他の人は): may not use it (default), may use it alongside (overlaps only with other such
   reservations), or may book over it (the overlapped time is given up)
+- **Your past notes** (optional): pick one of your notes from the last 90 days; it is used when the notes
+  field is left empty
 - **Notes** (optional)
 
-The result, with the reservation's details, comes as a message only you can see. If someone else booked
-the same resources between seeing the candidate and confirming, you get the conflicting reservation instead.
+The result, with the reservation's details, appears on the same screen. If someone else booked the same
+resources between seeing the candidate and confirming, the screen stays open and shows their reservation
+and the nearest alternatives; "条件を変える" goes back to the search.
 
 A candidate marked "譲ってもらう" overlaps someone's "may book over it" reservation. Reserving it shortens
 that reservation by the overlap, and its holder gets a DM.

@@ -11,7 +11,8 @@ use crate::application::usecases::describe_monitoring::{
 use crate::application::usecases::{
     AcceptReservationProposalUseCase, CancelReservedSlotUseCase, CheckResourceAvailabilityUseCase,
     CreateReservationUseCase, EndReservedSlotEarlyUseCase, FindCandidatesUseCase,
-    GrantUserResourceAccessUseCase, SuggestLengthsUseCase, UpdateReservedSlotUseCase,
+    GrantUserResourceAccessUseCase, ListReservedSlotsHeldByUseCase, SuggestLengthsUseCase,
+    UpdateReservedSlotUseCase,
 };
 use crate::domain::aggregates::reservation::ResourceCatalog;
 use crate::domain::ports::repositories::ReservedSlotQuery;
@@ -69,6 +70,8 @@ pub(super) struct ReservationUseCases {
         Arc<CheckResourceAvailabilityUseCase<dyn ReservedSlotQuery + Send + Sync>>,
     pub find_candidates: Arc<FindCandidatesUseCase<dyn ReservedSlotQuery + Send + Sync>>,
     pub suggest_lengths: Arc<SuggestLengthsUseCase<dyn ReservedSlotQuery + Send + Sync>>,
+    pub recent_slots_held_by:
+        Arc<ListReservedSlotsHeldByUseCase<dyn ReservedSlotQuery + Send + Sync>>,
 }
 
 impl Services {
@@ -165,7 +168,10 @@ impl ReservationUseCases {
                 availability_source.clone(),
                 catalog,
             )),
-            suggest_lengths: Arc::new(SuggestLengthsUseCase::new(availability_source)),
+            suggest_lengths: Arc::new(SuggestLengthsUseCase::new(availability_source.clone())),
+            recent_slots_held_by: Arc::new(ListReservedSlotsHeldByUseCase::new(
+                availability_source,
+            )),
         }
     }
 }

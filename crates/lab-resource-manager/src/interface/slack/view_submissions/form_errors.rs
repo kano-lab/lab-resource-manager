@@ -39,12 +39,46 @@ pub fn find(
                 ACTION_RESERVE_END_TIME,
             ),
         }),
+        CALLBACK_FIND_CONFIRM => picked_period_errors(
+            extract_form_data::get_selected_date_time(view_submission, ACTION_FIND_START),
+            extract_form_data::get_selected_date_time(view_submission, ACTION_FIND_END),
+        ),
         CALLBACK_REGISTER_EMAIL => email_errors(
             extract_form_data::get_plain_text_input(view_submission, ACTION_EMAIL_INPUT).as_deref(),
         ),
         _ => HashMap::new(),
     };
     (!errors.is_empty()).then_some(errors)
+}
+
+/// 日時ピッカーで選んだ期間の誤り（確認画面）
+fn picked_period_errors(
+    start: Option<chrono::DateTime<chrono::Utc>>,
+    end: Option<chrono::DateTime<chrono::Utc>>,
+) -> HashMap<String, String> {
+    let mut errors = HashMap::new();
+    match (start, end) {
+        (None, _) => {
+            errors.insert(
+                ACTION_FIND_START.to_string(),
+                "開始日時を選んでください".to_string(),
+            );
+        }
+        (_, None) => {
+            errors.insert(
+                ACTION_FIND_END.to_string(),
+                "終了日時を選んでください".to_string(),
+            );
+        }
+        (Some(start), Some(end)) if end <= start => {
+            errors.insert(
+                ACTION_FIND_END.to_string(),
+                "終了は開始より後にしてください".to_string(),
+            );
+        }
+        _ => {}
+    }
+    errors
 }
 
 /// メールアドレスの入力の誤り
@@ -185,5 +219,16 @@ mod tests {
     fn an_unreadable_time_is_pointed_out_on_the_time() {
         let errors = period_errors(&input(("2027-06-07", "25:00"), ("2027-06-07", "12:00")));
         assert!(errors.contains_key(ACTION_RESERVE_START_TIME));
+    }
+
+    #[test]
+    fn a_picked_period_must_have_both_ends_in_order() {
+        use chrono::{Duration, TimeZone, Utc};
+        let start = Utc.with_ymd_and_hms(2026, 8, 3, 1, 0, 0).unwrap();
+
+        assert!(picked_period_errors(Some(start), Some(start + Duration::hours(1))).is_empty());
+        assert!(picked_period_errors(None, Some(start)).contains_key(ACTION_FIND_START));
+        assert!(picked_period_errors(Some(start), None).contains_key(ACTION_FIND_END));
+        assert!(picked_period_errors(Some(start), Some(start)).contains_key(ACTION_FIND_END));
     }
 }
