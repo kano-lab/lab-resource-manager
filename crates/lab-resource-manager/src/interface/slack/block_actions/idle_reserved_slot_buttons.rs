@@ -10,8 +10,9 @@ use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::constants::{
     ACTION_IDLE_CANCEL, ACTION_IDLE_END_EARLY, ACTION_IDLE_KEEP,
 };
+use crate::interface::slack::utility::user_feedback;
 use crate::interface::slack::utility::{
-    interaction_reply, reservation_failure, reservation_summary, user_resolver,
+    interaction_reply, reservation_failure, reservation_summary,
 };
 use chrono::Utc;
 use slack_morphism::prelude::*;
@@ -42,10 +43,10 @@ where
     let feedback = match action_id.as_str() {
         ACTION_IDLE_KEEP => keep(app, &slot_id),
         ACTION_IDLE_END_EARLY | ACTION_IDLE_CANCEL => {
-            let requested_by = EmailAddress::new(
-                user_resolver::resolve_user_email(&user.id, &app.repositories().identity_link)
-                    .await?,
-            )?;
+            let Some(email) = user_feedback::registered_email(app, &user.id).await else {
+                return Ok(());
+            };
+            let requested_by = EmailAddress::new(email)?;
 
             if action_id == ACTION_IDLE_END_EARLY {
                 release(app, &slot_id, &requested_by).await

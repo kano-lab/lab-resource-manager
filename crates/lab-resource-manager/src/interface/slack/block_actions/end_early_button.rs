@@ -5,8 +5,9 @@ use crate::domain::aggregates::reservation::value_objects::ReservedSlotId;
 use crate::domain::common::EmailAddress;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
+use crate::interface::slack::utility::user_feedback;
 use crate::interface::slack::utility::{
-    interaction_reply, reservation_failure, reservation_summary, user_resolver,
+    interaction_reply, reservation_failure, reservation_summary,
 };
 use slack_morphism::prelude::*;
 use tracing::{error, info, warn};
@@ -35,9 +36,15 @@ where
         return Ok(());
     };
 
-    let requested_by = EmailAddress::new(
-        user_resolver::resolve_user_email(&user.id, &app.repositories().identity_link).await?,
-    )?;
+    // 結果を本人に返す先として、ボタンが押されたチャンネルを覚えておく
+    app.user_channel_map()
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(user.id.clone(), channel_id.clone());
+    let Some(email) = user_feedback::registered_email(app, &user.id).await else {
+        return Ok(());
+    };
+    let requested_by = EmailAddress::new(email)?;
     let slot_id = ReservedSlotId::from_string(slot_id_str.to_string());
 
     info!(

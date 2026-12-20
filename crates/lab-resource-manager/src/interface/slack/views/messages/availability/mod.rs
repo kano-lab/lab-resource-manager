@@ -86,10 +86,11 @@ pub fn build(
         to_zoned(now, timezone).format("%-m月%-d日 %H:%M")
     )));
 
-    if availabilities
-        .iter()
-        .any(|availability| availability.is_free_at(now))
-    {
+    // 「空いているものを予約」はGPUを予約するフォームを開く。部屋だけ空いているときに出すと、
+    // 押しても「空いているGPUがありません」と断ることになる
+    if availabilities.iter().any(|availability| {
+        availability.is_free_at(now) && matches!(availability.resource(), Resource::Gpu(_))
+    }) {
         blocks.push(reserve_action());
     }
     blocks.push(day_actions(day_options));

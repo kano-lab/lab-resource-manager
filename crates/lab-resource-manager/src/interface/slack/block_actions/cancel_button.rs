@@ -4,7 +4,8 @@ use crate::domain::aggregates::reservation::value_objects::ReservedSlotId;
 use crate::domain::common::EmailAddress;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
-use crate::interface::slack::utility::{interaction_reply, reservation_failure, user_resolver};
+use crate::interface::slack::utility::user_feedback;
+use crate::interface::slack::utility::{interaction_reply, reservation_failure};
 use slack_morphism::prelude::*;
 use tracing::{debug, error, info};
 
@@ -40,10 +41,11 @@ where
 
     // 依存性を取得
     let cancel_reserved_slot_usecase = &app.usecases().cancel_reserved_slot;
-    let identity_repo = &app.repositories().identity_link;
 
     // ユーザーのメールアドレスを取得
-    let holder_email = user_resolver::resolve_user_email(&user.id, identity_repo).await?;
+    let Some(holder_email) = user_feedback::registered_email(app, &user.id).await else {
+        return Ok(());
+    };
 
     // 予約を削除
     let slot_id = ReservedSlotId::from_string(slot_id_str.to_string());

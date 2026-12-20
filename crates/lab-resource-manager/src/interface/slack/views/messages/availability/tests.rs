@@ -411,3 +411,42 @@ fn a_lab_with_no_resources_configured_says_so() {
         "空の表を見せても、設定が抜けていることは伝わらない"
     );
 }
+
+fn offers_to_reserve(content: &SlackMessageContent) -> bool {
+    serde_json::to_string(content)
+        .unwrap()
+        .contains(ACTION_FREE_RESERVE)
+}
+
+#[test]
+fn the_reserve_button_appears_only_when_a_gpu_is_free() {
+    let only_room_free = availabilities(
+        &[gpu("gpu-server-1", 0), room("Meeting Room A")],
+        &[reservation(
+            "sato@example.com",
+            vec![gpu("gpu-server-1", 0)],
+            jst(1, 10),
+            jst(1, 18),
+        )],
+    );
+    let gpu_free = availabilities(&[gpu("gpu-server-1", 0), room("Meeting Room A")], &[]);
+
+    let days = days::options_from(now().date_naive(), 7);
+    assert!(
+        !offers_to_reserve(&build(
+            &only_room_free,
+            now(),
+            TOKYO,
+            &HashMap::new(),
+            &days
+        )),
+        "部屋しか空いていないのにGPUの予約へ誘わない"
+    );
+    assert!(offers_to_reserve(&build(
+        &gpu_free,
+        now(),
+        TOKYO,
+        &HashMap::new(),
+        &days
+    )));
+}
