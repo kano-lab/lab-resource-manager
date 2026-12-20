@@ -257,7 +257,7 @@ impl FakeCalendarEventGateway {
         self.queries.lock().unwrap().clone()
     }
 
-    fn inserted(&self) -> Vec<(String, Event)> {
+    pub(super) fn inserted(&self) -> Vec<(String, Event)> {
         self.inserted.lock().unwrap().clone()
     }
 
@@ -528,7 +528,7 @@ fn test_storage_config() -> StorageConfig {
 }
 
 /// アプリが作成した予約イベント（予約者はdescriptionのアプリ管理セクションに入る）
-fn reservation_event(
+pub(super) fn reservation_event(
     event_id: &str,
     gpu_spec: &str,
     holder_email: &str,
@@ -566,7 +566,7 @@ pub(in crate::infrastructure::repositories::reservation) fn repository_on_an_emp
     repository_with(vec![]).0
 }
 
-fn repository_with(
+pub(super) fn repository_with(
     events: Vec<Event>,
 ) -> (
     GoogleCalendarReservationRepository,
@@ -858,7 +858,7 @@ impl IdentityLinkRepository for StubIdentityLinkRepository {
     }
 }
 
-fn repository_with_identities(
+pub(super) fn repository_with_identities(
     identity_repo: StubIdentityLinkRepository,
 ) -> (
     GoogleCalendarReservationRepository,
@@ -877,7 +877,7 @@ fn repository_with_identities(
     (repository, gateway)
 }
 
-fn gpu_usage(holder: &str, device_number: u32) -> Reservation {
+pub(super) fn gpu_usage(holder: &str, device_number: u32) -> Reservation {
     use crate::domain::aggregates::reservation::value_objects::Gpu;
     let now = Utc::now();
     Reservation::one_time(

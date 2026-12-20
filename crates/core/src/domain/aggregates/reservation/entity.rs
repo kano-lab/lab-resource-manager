@@ -2,7 +2,9 @@ use super::errors::ReservationError;
 use super::events::ReservationEvent;
 use super::recurring::{ExceptionChange, RecurringSchedule};
 use super::reserved_slot::ReservedSlot;
-use super::value_objects::{OccurrenceKey, ReservationId, ReservedSlotId, Resource, Version};
+use super::value_objects::{
+    GpuRequirement, OccurrenceKey, ReservationId, ReservedSlotId, Resource, Version,
+};
 use crate::domain::common::{EmailAddress, TimePeriod};
 use chrono::{DateTime, Utc};
 
@@ -10,6 +12,7 @@ use chrono::{DateTime, Utc};
 ///
 /// 予約者が、リソースを使う時間を前もって押さえる約束。作る・取り消すの単位である。
 /// 予約者・リソース・備考はどの予約にもあり、いつ押さえるかは日程（[`Schedule`]）が表す。
+/// 条件（[`GpuRequirement`]）で GPU を求めた予約は、押さえたリソースと並べてその条件も持つ。
 ///
 /// 予約が実際に押さえている時間である予約枠（[`ReservedSlot`]）は、予約の中の回である。
 /// 予約は予約枠をフィールドとして持たず、日程から求める（[`Self::slot`]、[`Self::slots_in`]）。
@@ -20,6 +23,7 @@ pub struct Reservation {
     id: ReservationId,
     holder_email: EmailAddress,
     resources: Vec<Resource>,
+    requirement: Option<GpuRequirement>,
     notes: Option<String>,
     schedule: Schedule,
     status: ReservationStatus,
@@ -108,11 +112,24 @@ impl Reservation {
             id,
             holder_email,
             resources,
+            requirement: None,
             notes,
             schedule,
             status: ReservationStatus::Active,
             version,
         })
+    }
+
+    /// 求めた条件を持たせた予約を返す
+    ///
+    /// 条件を満たすかは、予約できるリソースの一覧に照らさないと分からない
+    /// （[`GpuRequirement::is_met_by`]）。予約を作る側が確かめてから持たせる。
+    /// 保存先から読んだ予約は、書かれていた条件をそのまま持つ。
+    pub fn with_requirement(self, requirement: Option<GpuRequirement>) -> Self {
+        Self {
+            requirement,
+            ..self
+        }
     }
 
     /// 予約IDを取得
@@ -128,6 +145,11 @@ impl Reservation {
     /// 押さえるリソースを取得
     pub fn resources(&self) -> &[Resource] {
         &self.resources
+    }
+
+    /// 求めた条件（特定のリソースを指して作った予約なら`None`）
+    pub fn requirement(&self) -> Option<&GpuRequirement> {
+        self.requirement.as_ref()
     }
 
     /// 備考を取得
@@ -180,6 +202,7 @@ impl Reservation {
         self.id == other.id
             && self.holder_email == other.holder_email
             && self.resources == other.resources
+            && self.requirement == other.requirement
             && self.notes == other.notes
             && self.schedule.has_same_content_as(&other.schedule)
             && self.status == other.status
