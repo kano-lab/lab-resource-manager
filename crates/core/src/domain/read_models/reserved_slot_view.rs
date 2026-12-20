@@ -1,6 +1,7 @@
 use crate::domain::aggregates::reservation::{
-    Reservation, ReservationId, ReservedSlot, ReservedSlotId, errors::ReservationError,
-    value_objects::Resource,
+    Reservation, ReservationId, ReservedSlot, ReservedSlotId,
+    errors::ReservationError,
+    value_objects::{Resource, Sharing},
 };
 use crate::domain::common::{EmailAddress, TimePeriod};
 
@@ -15,6 +16,7 @@ pub struct ReservedSlotView {
     time_period: TimePeriod,
     resources: Vec<Resource>,
     notes: Option<String>,
+    sharing: Sharing,
 }
 
 impl ReservedSlotView {
@@ -48,6 +50,7 @@ impl ReservedSlotView {
             time_period,
             resources,
             notes,
+            sharing: Sharing::default(),
         })
     }
 
@@ -59,6 +62,7 @@ impl ReservedSlotView {
             time_period: slot.time_period().clone(),
             resources: reservation.resources().to_vec(),
             notes: slot.notes().cloned(),
+            sharing: reservation.sharing(),
         }
     }
 
@@ -100,5 +104,15 @@ impl ReservedSlotView {
     /// 備考を取得
     pub fn notes(&self) -> Option<&String> {
         self.notes.as_ref()
+    }
+
+    /// 他の人が重ねてよいか（属する予約の決めたこと）
+    pub fn sharing(&self) -> Sharing {
+        self.sharing
+    }
+
+    /// 他の人が重ねてよいかを決めた写しを返す（読み取りの口からの再構築用）
+    pub fn with_sharing(self, sharing: Sharing) -> Self {
+        Self { sharing, ..self }
     }
 }

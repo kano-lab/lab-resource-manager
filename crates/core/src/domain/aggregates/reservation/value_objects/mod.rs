@@ -21,6 +21,8 @@ pub mod requirement;
 pub mod resource;
 /// 予約できるリソースの一覧と、利用者の指定からの解決
 pub mod resource_catalog;
+/// 他の人が予約に重ねてよいか
+pub mod sharing;
 
 pub use gpu_capacity::{GpuMemory, NvlinkGroup};
 pub use ids::{OccurrenceKey, ReservationId, ReservedSlotId, Version};
@@ -28,3 +30,4 @@ pub use recurrence::{RecurrenceEnd, RecurrenceFrequency, RecurrenceRule, Recurre
 pub use requirement::{GpuAmount, GpuRequirement};
 pub use resource::{Gpu, Resource};
 pub use resource_catalog::{ResourceCatalog, ResourceSelection, ResourceSelectionError};
+pub use sharing::Sharing;

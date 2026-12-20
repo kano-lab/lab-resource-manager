@@ -1,11 +1,12 @@
 use super::event_gateway::{CalendarEventGateway, GoogleCalendarEventGateway};
 use super::requirement_line::{self, REQUIREMENT_LINE_PREFIX};
+use super::sharing_line::{self, SHARING_LINE_PREFIX};
 use crate::domain::aggregates::identity_link::value_objects::ExternalSystem;
 use crate::domain::aggregates::reservation::{
     Exception, ExceptionChange, RecurrenceRule, RecurringSchedule, Reservation, ReservationId,
     ReservationStatus, Schedule, Version,
     factory::ResourceFactory,
-    value_objects::{GpuRequirement, Resource},
+    value_objects::{GpuRequirement, Resource, Sharing},
 };
 use crate::domain::common::EmailAddress;
 use crate::domain::common::TimePeriod;
@@ -206,6 +207,7 @@ impl GoogleCalendarReservationRepository {
         }
 
         lines.extend(reservation.requirement().and_then(requirement_line::encode));
+        lines.extend(sharing_line::encode(reservation.sharing()));
         lines.push(format!(
             "{RESERVATION_ID_LINE_PREFIX}{}",
             reservation.id().as_str()
@@ -487,9 +489,18 @@ impl GoogleCalendarReservationRepository {
             .description
             .as_deref()
             .and_then(|desc| Self::extract_requirement(desc, &event_id));
+        let sharing = event
+            .description
+            .as_deref()
+            .and_then(|desc| Self::extract_sharing(desc, &event_id))
+            .unwrap_or_default();
 
         Reservation::reconstruct(id, user, items, notes, schedule, version)
-            .map(|reservation| reservation.with_requirement(requirement))
+            .map(|reservation| {
+                reservation
+                    .with_requirement(requirement)
+                    .with_sharing(sharing)
+            })
             .map_err(RepositoryError::from)
     }
 
@@ -498,16 +509,31 @@ impl GoogleCalendarReservationRepository {
     /// 条件は予約を探し直すための補助の情報である。読めない行があっても予約は読めるよう、
     /// 警告を残して条件の無い予約として扱う。備考に同じ書き出しの行があっても拾わない。
     fn extract_requirement(description: &str, event_id: &str) -> Option<GpuRequirement> {
-        let (_, after_begin) = description.split_once(MANAGED_SECTION_BEGIN)?;
-        let (managed, _) = after_begin.split_once(MANAGED_SECTION_END)?;
-        let body = managed
-            .lines()
-            .find_map(|line| line.strip_prefix(REQUIREMENT_LINE_PREFIX))?;
+        let body = Self::managed_line(description, REQUIREMENT_LINE_PREFIX)?;
         let requirement = requirement_line::decode(body);
         if requirement.is_none() {
             tracing::warn!(event_id, line = body, "予約の条件の行を読めませんでした");
         }
         requirement
+    }
+
+    /// アプリが管理する欄から、他の人が重ねてよいかを読む
+    ///
+    /// 読めない行は、条件と同じく警告を残し、既定（使わせない）として扱う。
+    fn extract_sharing(description: &str, event_id: &str) -> Option<Sharing> {
+        let body = Self::managed_line(description, SHARING_LINE_PREFIX)?;
+        let sharing = sharing_line::decode(body);
+        if sharing.is_none() {
+            tracing::warn!(event_id, line = body, "他の人の利用の行を読めませんでした");
+        }
+        sharing
+    }
+
+    /// アプリが管理する欄にある、接頭辞で始まる行の残り
+    fn managed_line<'a>(description: &'a str, prefix: &str) -> Option<&'a str> {
+        let (_, after_begin) = description.split_once(MANAGED_SECTION_BEGIN)?;
+        let (managed, _) = after_begin.split_once(MANAGED_SECTION_END)?;
+        managed.lines().find_map(|line| line.strip_prefix(prefix))
     }
 
     /// イベントの期間

@@ -1,4 +1,6 @@
 use crate::application::error::ApplicationError;
+use crate::domain::aggregates::reservation::errors::ReservationError;
+use crate::domain::aggregates::reservation::value_objects::{GpuRequirement, Sharing};
 use crate::domain::aggregates::reservation::{
     Reservation, ReservationId, ResourceCatalog, ResourceSelection,
 };
@@ -8,6 +10,28 @@ use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuer
 use crate::domain::services::ResourceConflictChecker;
 use std::sync::Arc;
 use tracing::info;
+
+/// 予約に添える取り決め
+///
+/// 何も決めなければ、条件を持たず、他の人に使わせない予約になる。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ReservationTerms {
+    /// 求めた条件。指定したリソースはこの条件を満たしていなければならない
+    pub requirement: Option<GpuRequirement>,
+    /// 他の人が重ねてよいか
+    pub sharing: Sharing,
+}
+
+impl ReservationTerms {
+    /// 条件と、他の人が重ねてよいかから作る
+    pub fn new(requirement: Option<GpuRequirement>, sharing: Sharing) -> Self {
+        Self {
+            requirement,
+            sharing,
+        }
+    }
+}
 
 /// 単発予約を作るユースケース
 pub struct CreateReservationUseCase<R: ReservationRepository + ReservedSlotQuery> {
@@ -52,12 +76,51 @@ impl<R: ReservationRepository + ReservedSlotQuery> CreateReservationUseCase<R> {
         selection: &ResourceSelection,
         notes: Option<String>,
     ) -> Result<ReservationId, ApplicationError> {
+        self.execute_with_terms(
+            holder_email,
+            time_period,
+            selection,
+            notes,
+            ReservationTerms::default(),
+        )
+        .await
+    }
+
+    /// 取り決めを添えて単発予約を作る
+    ///
+    /// # Arguments
+    /// `execute`の引数に加えて
+    /// * `terms` - 求めた条件と、他の人が重ねてよいか
+    ///
+    /// # Errors
+    /// `execute`のものに加えて、指定したリソースが条件を満たさない場合
+    pub async fn execute_with_terms(
+        &self,
+        holder_email: EmailAddress,
+        time_period: TimePeriod,
+        selection: &ResourceSelection,
+        notes: Option<String>,
+        terms: ReservationTerms,
+    ) -> Result<ReservationId, ApplicationError> {
         let resources = self.catalog.select(selection)?;
+        if let Some(requirement) = &terms.requirement
+            && !requirement.is_met_by(&resources, &self.catalog)
+        {
+            return Err(ReservationError::RequirementNotMet(requirement.clone()).into());
+        }
         self.conflict_checker
-            .check_conflicts(self.repository.as_ref(), &time_period, &resources, None)
+            .check_conflicts(
+                self.repository.as_ref(),
+                &time_period,
+                &resources,
+                terms.sharing,
+                None,
+            )
             .await?;
 
-        let mut reservation = Reservation::one_time(holder_email, time_period, resources, notes)?;
+        let mut reservation = Reservation::one_time(holder_email, time_period, resources, notes)?
+            .with_requirement(terms.requirement)
+            .with_sharing(terms.sharing);
         self.repository.save(&mut reservation).await?;
 
         info!(
@@ -223,6 +286,105 @@ mod tests {
                 .await
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn terms_are_kept_on_the_reservation() {
+        use crate::domain::aggregates::reservation::value_objects::GpuAmount;
+        use std::num::NonZeroU32;
+
+        let repository = Arc::new(InMemoryReservationRepository::new());
+        let start = Utc::now() + Duration::hours(1);
+        let period = TimePeriod::new(start, start + Duration::hours(2)).unwrap();
+        let requirement =
+            GpuRequirement::new(None, GpuAmount::Count(NonZeroU32::new(1).unwrap()), false);
+        let terms = ReservationTerms::new(Some(requirement.clone()), Sharing::Shared);
+
+        let id = usecase(&repository)
+            .execute_with_terms(email("holder@example.com"), period, &gpu(), None, terms)
+            .await
+            .unwrap();
+
+        let reservation = repository.find(&id).await.unwrap().unwrap();
+        assert_eq!(reservation.requirement(), Some(&requirement));
+        assert_eq!(reservation.sharing(), Sharing::Shared);
+    }
+
+    #[tokio::test]
+    async fn devices_that_do_not_meet_the_requirement_are_refused() {
+        use crate::domain::aggregates::reservation::value_objects::GpuAmount;
+        use std::num::NonZeroU32;
+
+        let repository = Arc::new(InMemoryReservationRepository::new());
+        let start = Utc::now() + Duration::hours(1);
+        let period = TimePeriod::new(start, start + Duration::hours(2)).unwrap();
+        let two_gpus =
+            GpuRequirement::new(None, GpuAmount::Count(NonZeroU32::new(2).unwrap()), false);
+
+        let error = usecase(&repository)
+            .execute_with_terms(
+                email("holder@example.com"),
+                period.clone(),
+                &gpu(),
+                None,
+                ReservationTerms::new(Some(two_gpus), Sharing::Exclusive),
+            )
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(
+                error,
+                ApplicationError::Reservation(ReservationError::RequirementNotMet(_))
+            ),
+            "{error:?}"
+        );
+        assert!(
+            repository
+                .find_slots_overlapping(&period)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_shared_reservation_may_join_another_shared_one() {
+        let repository = Arc::new(InMemoryReservationRepository::new());
+        let usecase = usecase(&repository);
+        let start = Utc::now() + Duration::hours(1);
+        let period = TimePeriod::new(start, start + Duration::hours(2)).unwrap();
+        let shared = || ReservationTerms::new(None, Sharing::Shared);
+        usecase
+            .execute_with_terms(
+                email("first@example.com"),
+                period.clone(),
+                &gpu(),
+                None,
+                shared(),
+            )
+            .await
+            .unwrap();
+
+        usecase
+            .execute_with_terms(
+                email("second@example.com"),
+                period.clone(),
+                &gpu(),
+                None,
+                shared(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            repository
+                .find_slots_overlapping(&period)
+                .await
+                .unwrap()
+                .len(),
+            2
         );
     }
 }

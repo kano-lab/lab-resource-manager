@@ -1,4 +1,4 @@
-//! 予約が求めた条件を、カレンダーに書いて読み戻すことのテスト
+//! 予約に添えた取り決め（条件、他の人の利用）を、カレンダーに書いて読み戻すことのテスト
 
 use super::repository_tests::{
     StubIdentityLinkRepository, gpu_usage, repository_with, repository_with_identities,
@@ -88,4 +88,45 @@ async fn a_requirement_like_line_in_the_notes_is_not_read() {
     let description = "[lab-resource-manager:managed-section:begin]\n予約者: holder@example.com\n[lab-resource-manager:managed-section:end]\n\n条件: gpus=2";
 
     assert_eq!(requirement_read_from(description).await, None);
+}
+
+#[tokio::test]
+async fn sharing_is_written_and_read_back() {
+    use crate::domain::aggregates::reservation::value_objects::Sharing;
+
+    let (repository, gateway) = repository_with_identities(StubIdentityLinkRepository::default());
+    let mut reservation = gpu_usage("holder@example.com", 0).with_sharing(Sharing::Yieldable);
+
+    repository.save(&mut reservation).await.unwrap();
+    let found = repository.find(reservation.id()).await.unwrap().unwrap();
+
+    assert_eq!(found.sharing(), Sharing::Yieldable);
+    let description = gateway
+        .inserted()
+        .last()
+        .unwrap()
+        .1
+        .description
+        .clone()
+        .unwrap();
+    assert!(
+        description.contains("他の人の利用: 譲ってよい"),
+        "{description}"
+    );
+}
+
+#[tokio::test]
+async fn without_a_sharing_line_others_may_not_use_it() {
+    use crate::domain::aggregates::reservation::value_objects::Sharing;
+
+    let description = "[lab-resource-manager:managed-section:begin]\n予約者: holder@example.com\n他の人の利用: どうぞ\n[lab-resource-manager:managed-section:end]";
+    let (repository, _gateway) = repository_with(vec![event_with_description(description)]);
+
+    let found = repository
+        .find(&ReservationId::from_string("requirementevent1".to_string()))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(found.sharing(), Sharing::Exclusive);
 }

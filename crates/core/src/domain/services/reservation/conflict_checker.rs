@@ -1,4 +1,4 @@
-use crate::domain::aggregates::reservation::value_objects::{ReservedSlotId, Resource};
+use crate::domain::aggregates::reservation::value_objects::{ReservedSlotId, Resource, Sharing};
 use crate::domain::common::TimePeriod;
 use crate::domain::ports::repositories::ReservedSlotQuery;
 use crate::domain::services::reservation::errors::{ConflictCheckError, ResourceConflictError};
@@ -29,6 +29,8 @@ impl ResourceConflictChecker {
     /// * `repository` - 予約リポジトリ
     /// * `time_period` - チェック対象の時間帯
     /// * `resources` - チェック対象のリソースリスト
+    /// * `newcomer` - 新しく重ねる予約が、他の人の利用をどう決めているか。既存の予約枠が
+    ///   これを受け入れるなら（[`Sharing::admits`]）、重なっても競合としない
     /// * `exclude_slot_id` - チェックから除外する予約枠ID（更新時に自分自身を除外するため）
     ///
     /// # Returns
@@ -48,6 +50,7 @@ impl ResourceConflictChecker {
         repository: &R,
         time_period: &TimePeriod,
         resources: &[Resource],
+        newcomer: Sharing,
         exclude_slot_id: Option<&ReservedSlotId>,
     ) -> Result<(), ConflictCheckError> {
         // 指定期間と重複する予約を検索
@@ -65,6 +68,9 @@ impl ResourceConflictChecker {
                 if let Some(exclude_id) = exclude_slot_id
                     && existing_slot.id() == exclude_id
                 {
+                    continue;
+                }
+                if existing_slot.sharing().admits(newcomer) {
                     continue;
                 }
 
@@ -177,7 +183,13 @@ mod tests {
 
         let checker = ResourceConflictChecker::new();
         let result = checker
-            .check_conflicts(&repository, &test_period(), &requested, None)
+            .check_conflicts(
+                &repository,
+                &test_period(),
+                &requested,
+                Sharing::Exclusive,
+                None,
+            )
             .await;
 
         let Err(ConflictCheckError::Conflict(conflicts)) = result else {
@@ -216,7 +228,13 @@ mod tests {
 
         let checker = ResourceConflictChecker::new();
         let result = checker
-            .check_conflicts(&repository, &test_period(), &requested, None)
+            .check_conflicts(
+                &repository,
+                &test_period(),
+                &requested,
+                Sharing::Exclusive,
+                None,
+            )
             .await;
 
         assert!(result.is_ok());
@@ -244,7 +262,13 @@ mod tests {
 
         let checker = ResourceConflictChecker::new();
         let result = checker
-            .check_conflicts(&repository, &test_period(), &requested, None)
+            .check_conflicts(
+                &repository,
+                &test_period(),
+                &requested,
+                Sharing::Exclusive,
+                None,
+            )
             .await;
 
         let Err(ConflictCheckError::Conflict(conflicts)) = result else {
@@ -266,7 +290,6 @@ mod tests {
     #[tokio::test]
     async fn a_resource_conflicting_with_several_reservations_reports_all_of_them() {
         // 既存の予約同士が重複している状況（同じGPUを2件が押さえている）
-        let gpu0 = || Resource::Gpu(Gpu::new("Thalys".to_string(), 0, "A100".to_string()));
         let repository = StubRepository {
             overlapping: vec![
                 slot_with("alice@example.com", vec![gpu0()]),
@@ -276,7 +299,13 @@ mod tests {
 
         let checker = ResourceConflictChecker::new();
         let result = checker
-            .check_conflicts(&repository, &test_period(), &[gpu0()], None)
+            .check_conflicts(
+                &repository,
+                &test_period(),
+                &[gpu0()],
+                Sharing::Exclusive,
+                None,
+            )
             .await;
 
         let Err(ConflictCheckError::Conflict(conflicts)) = result else {
@@ -300,7 +329,6 @@ mod tests {
     #[tokio::test]
     async fn the_slot_being_changed_does_not_conflict_with_itself() {
         // 自分の予約枠を延ばすとき、元の自分の予約枠とは重なって当然
-        let gpu0 = || Resource::Gpu(Gpu::new("Thalys".to_string(), 0, "A100".to_string()));
         let mine = slot_with("alice@example.com", vec![gpu0()]);
         let repository = StubRepository {
             overlapping: vec![mine.clone()],
@@ -308,7 +336,13 @@ mod tests {
 
         let checker = ResourceConflictChecker::new();
         let result = checker
-            .check_conflicts(&repository, &test_period(), &[gpu0()], Some(mine.id()))
+            .check_conflicts(
+                &repository,
+                &test_period(),
+                &[gpu0()],
+                Sharing::Exclusive,
+                Some(mine.id()),
+            )
             .await;
 
         assert!(result.is_ok(), "自分自身は競合ではない: {result:?}");
@@ -316,7 +350,6 @@ mod tests {
 
     #[tokio::test]
     async fn excluding_one_slot_still_reports_the_others() {
-        let gpu0 = || Resource::Gpu(Gpu::new("Thalys".to_string(), 0, "A100".to_string()));
         let mine = slot_with("alice@example.com", vec![gpu0()]);
         let bobs = slot_with("bob@example.com", vec![gpu0()]);
         let repository = StubRepository {
@@ -325,7 +358,13 @@ mod tests {
 
         let checker = ResourceConflictChecker::new();
         let result = checker
-            .check_conflicts(&repository, &test_period(), &[gpu0()], Some(mine.id()))
+            .check_conflicts(
+                &repository,
+                &test_period(),
+                &[gpu0()],
+                Sharing::Exclusive,
+                Some(mine.id()),
+            )
             .await;
 
         let Err(ConflictCheckError::Conflict(conflicts)) = result else {
@@ -336,5 +375,35 @@ mod tests {
             .map(|c| c.existing_slot.holder_email().as_str())
             .collect();
         assert_eq!(holders, vec!["bob@example.com"]);
+    }
+
+    fn gpu0() -> Resource {
+        Resource::Gpu(Gpu::new("Thalys".to_string(), 0, "A100".to_string()))
+    }
+
+    fn gpu0_slot_shared_as(sharing: Sharing) -> ReservedSlotView {
+        slot_with("alice@example.com", vec![gpu0()]).with_sharing(sharing)
+    }
+
+    async fn conflicts(existing: Sharing, newcomer: Sharing) -> bool {
+        let repository = StubRepository {
+            overlapping: vec![gpu0_slot_shared_as(existing)],
+        };
+        ResourceConflictChecker::new()
+            .check_conflicts(&repository, &test_period(), &[gpu0()], newcomer, None)
+            .await
+            .is_err()
+    }
+
+    #[tokio::test]
+    async fn two_shared_reservations_may_overlap() {
+        assert!(!conflicts(Sharing::Shared, Sharing::Shared).await);
+    }
+
+    #[tokio::test]
+    async fn sharing_needs_both_sides_to_agree() {
+        assert!(conflicts(Sharing::Shared, Sharing::Exclusive).await);
+        assert!(conflicts(Sharing::Exclusive, Sharing::Shared).await);
+        assert!(conflicts(Sharing::Exclusive, Sharing::Exclusive).await);
     }
 }

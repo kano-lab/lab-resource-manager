@@ -73,6 +73,7 @@ impl<R: ReservationRepository + ReservedSlotQuery> UpdateReservedSlotUseCase<R> 
                     self.repository.as_ref(),
                     &new_period,
                     reservation.resources(),
+                    reservation.sharing(),
                     Some(id),
                 )
                 .await?;

@@ -10,6 +10,7 @@
 pub mod auth;
 pub mod dto;
 pub mod server;
+pub mod sharing_dto;
 
 use crate::domain::ports::repositories::{
     McpTokenRepository, ReservationRepository, ReservedSlotQuery,

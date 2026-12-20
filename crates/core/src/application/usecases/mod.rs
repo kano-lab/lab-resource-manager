@@ -86,7 +86,7 @@ pub use accept_reservation_proposal::AcceptReservationProposalUseCase;
 pub use cancel_reservation::CancelReservationUseCase;
 pub use cancel_reserved_slot::CancelReservedSlotUseCase;
 pub use check_resource_availability::CheckResourceAvailabilityUseCase;
-pub use create_reservation::CreateReservationUseCase;
+pub use create_reservation::{CreateReservationUseCase, ReservationTerms};
 pub use describe_monitoring::DescribeMonitoringUseCase;
 pub use detect_idle_reserved_slots::{DetectIdleReservedSlotsUseCase, IdleCriteria};
 pub use end_reserved_slot_early::EndReservedSlotEarlyUseCase;
