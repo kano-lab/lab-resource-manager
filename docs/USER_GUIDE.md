@@ -111,7 +111,8 @@ and the nearest alternatives; "条件を変える" goes back to the search.
 A candidate marked "譲ってもらう" overlaps someone's "may book over it" reservation. Reserving it shortens
 that reservation by the overlap, and its holder gets a DM.
 
-Use `/free` if you want to check what's available first.
+Use `/free` if you want to check what's available first. Its "Reserve what's free" button opens this same
+screen, starting from now.
 
 ## Reserving Directly in Your Calendar App
 

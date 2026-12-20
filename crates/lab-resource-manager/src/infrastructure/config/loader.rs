@@ -89,17 +89,18 @@ pub fn load_from_env() -> Result<AppConfig, ConfigLoadError> {
         defaults::IDLE_NOTICE_SILENCE_SECS,
     )?;
 
-    let reservation_proposal_duration_candidates =
-        env::var("RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS")
-            .ok()
-            .map(|s| parse_duration_candidates_hours(&s))
-            .transpose()?
-            .unwrap_or(
-                parse_duration_candidates_hours(
-                    defaults::RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS,
-                )
-                .expect("デフォルト値は常にパース可能"),
-            );
+    let configured_proposal_durations =
+        env::var("RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS").ok();
+    let reservation_proposal_durations_configured = configured_proposal_durations.is_some();
+    let reservation_proposal_duration_candidates = configured_proposal_durations
+        .map(|s| parse_duration_candidates_hours(&s))
+        .transpose()?
+        .unwrap_or(
+            parse_duration_candidates_hours(
+                defaults::RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS,
+            )
+            .expect("デフォルト値は常にパース可能"),
+        );
 
     let mcp_listen_addr = env::var("MCP_LISTEN_ADDR")
         .ok()
@@ -137,6 +138,7 @@ pub fn load_from_env() -> Result<AppConfig, ConfigLoadError> {
         gpu_usage_max_staleness_secs,
         unreserved_usage_threshold_secs,
         reservation_proposal_duration_candidates,
+        reservation_proposal_durations_configured,
         idle_reservation_threshold_secs,
         idle_held_gpu_threshold_secs,
         computing_gpu_utilization_percent,

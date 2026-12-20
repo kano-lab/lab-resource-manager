@@ -1,3 +1,4 @@
+use super::suggest_lengths::suggest_from_recent;
 use crate::application::error::ApplicationError;
 use crate::domain::aggregates::identity_link::value_objects::ExternalIdentity;
 use crate::domain::aggregates::reservation::value_objects::Resource;
@@ -60,6 +61,7 @@ where
     unauthorized_notifier: U,
     unreserved_threshold: Duration,
     duration_candidates: Vec<Duration>,
+    lengths_from_recent: bool,
     proposed_keys: tokio::sync::Mutex<HashSet<ProposedSessionKey>>,
     notified_unauthorized_keys: tokio::sync::Mutex<HashSet<NotifiedUnauthorizedKey>>,
 }
@@ -94,8 +96,34 @@ where
             unauthorized_notifier,
             unreserved_threshold,
             duration_candidates,
+            lengths_from_recent: false,
             proposed_keys: tokio::sync::Mutex::new(HashSet::new()),
             notified_unauthorized_keys: tokio::sync::Mutex::new(HashSet::new()),
+        }
+    }
+
+    /// 提案する利用時間を、利用者の最近の予約の長さから作るようにする
+    ///
+    /// 作れなければ`new`に渡した候補を使う。
+    pub fn with_lengths_from_recent_reservations(self) -> Self {
+        Self {
+            lengths_from_recent: true,
+            ..self
+        }
+    }
+
+    /// 提案する利用時間
+    async fn lengths_for(&self, holder: &EmailAddress, now: DateTime<Utc>) -> Vec<Duration> {
+        if !self.lengths_from_recent {
+            return self.duration_candidates.clone();
+        }
+        match suggest_from_recent(self.repository.as_ref(), holder, now).await {
+            Ok(Some(lengths)) => lengths,
+            Ok(None) => self.duration_candidates.clone(),
+            Err(error) => {
+                tracing::warn!(%error, "suggesting lengths failed; proposing the configured ones");
+                self.duration_candidates.clone()
+            }
         }
     }
 
@@ -352,12 +380,13 @@ where
             "proposing a post-hoc reservation"
         );
 
+        let lengths = self.lengths_for(&holder_email, Utc::now()).await;
         let proposal = ReservationProposal::new(
             resources,
             holder_email,
             first.external_identity().clone(),
             first.active_since(),
-            self.duration_candidates.clone(),
+            lengths,
         );
         // 提案の送信（Slack DM等）が失敗しうるため、成功後にのみ「提案済み」として記録する。
         // 先に記録してしまうと、送信失敗時に永久に再試行されなくなる。

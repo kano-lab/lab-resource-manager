@@ -863,3 +863,45 @@ async fn the_unauthorized_notice_is_forgotten_once_the_reservation_ends() {
         "終わった予約の記録を抱え続けない"
     );
 }
+
+#[tokio::test]
+async fn proposed_lengths_can_follow_the_holders_recent_reservations() {
+    let Fixture {
+        usecase,
+        repository,
+        observer,
+        identity_repo,
+        proposal_notifier,
+        ..
+    } = fixture(15);
+    let usecase = usecase.with_lengths_from_recent_reservations();
+    identity_repo.add_link("user@example.com", os_system(), "kkawaguchi");
+    let now = Utc::now();
+    // 本人は最近いつも8時間で予約している（別のGPUで、今の利用とは重ならない）
+    for day in 2..=13 {
+        let start = now - Duration::days(day);
+        let reservation = crate::domain::aggregates::reservation::Reservation::one_time(
+            EmailAddress::new("user@example.com".to_string()).unwrap(),
+            TimePeriod::new(start, start + Duration::hours(8)).unwrap(),
+            vec![Resource::Gpu(Gpu::new(
+                "other-server".to_string(),
+                0,
+                "A100".to_string(),
+            ))],
+            None,
+        )
+        .unwrap();
+        repository.put_reservation(&reservation);
+    }
+    observer.set_active_usages(vec![ObservedUsage::new(
+        gpu_resource(),
+        ExternalIdentity::new(os_system(), "kkawaguchi".to_string()),
+        now - Duration::minutes(20),
+    )]);
+
+    usecase.poll_once().await.unwrap();
+
+    let proposals = proposal_notifier.sent_proposals();
+    assert_eq!(proposals.len(), 1);
+    assert_eq!(proposals[0].duration_candidates(), &[Duration::hours(8)]);
+}

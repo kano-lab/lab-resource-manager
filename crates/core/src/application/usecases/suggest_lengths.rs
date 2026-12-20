@@ -35,15 +35,25 @@ impl<R: ReservedSlotQuery + ?Sized> SuggestLengthsUseCase<R> {
         holder: &EmailAddress,
         now: DateTime<Utc>,
     ) -> Result<Vec<Duration>, ApplicationError> {
-        let recent = TimePeriod::new(now - Duration::days(LOOKBACK_DAYS), now)?;
-        let own = self.slots.find_slots_held_by(holder, &recent).await?;
-        if let Some(lengths) = length_suggestions::suggest(&lengths_of(&own)) {
-            return Ok(lengths);
-        }
-        let everyone = self.slots.find_slots_overlapping(&recent).await?;
-        Ok(length_suggestions::suggest(&lengths_of(&everyone))
+        Ok(suggest_from_recent(self.slots.as_ref(), holder, now)
+            .await?
             .unwrap_or_else(length_suggestions::default_lengths))
     }
+}
+
+/// 最近の予約の長さからの選択肢。本人の分でも研究室全体でも作れなければ`None`
+pub(crate) async fn suggest_from_recent<R: ReservedSlotQuery + ?Sized>(
+    slots: &R,
+    holder: &EmailAddress,
+    now: DateTime<Utc>,
+) -> Result<Option<Vec<Duration>>, ApplicationError> {
+    let recent = TimePeriod::new(now - Duration::days(LOOKBACK_DAYS), now)?;
+    let own = slots.find_slots_held_by(holder, &recent).await?;
+    if let Some(lengths) = length_suggestions::suggest(&lengths_of(&own)) {
+        return Ok(Some(lengths));
+    }
+    let everyone = slots.find_slots_overlapping(&recent).await?;
+    Ok(length_suggestions::suggest(&lengths_of(&everyone)))
 }
 
 fn lengths_of(slots: &[ReservedSlotView]) -> Vec<Duration> {

@@ -28,7 +28,12 @@ pub struct AppConfig {
     /// 未予約利用を提案対象とみなす継続時間の閾値（秒）
     pub unreserved_usage_threshold_secs: u64,
     /// 事後予約提案で提示する利用時間の候補
+    ///
+    /// 管理者が設定していなければ（`reservation_proposal_durations_configured`が偽）、
+    /// 利用者の最近の予約の長さから作れなかったときの代わりに使う。
     pub reservation_proposal_duration_candidates: Vec<Duration>,
+    /// 事後予約提案の利用時間を管理者が設定したか（設定したらいつもその候補を使う）
+    pub reservation_proposal_durations_configured: bool,
     /// 予約者本人のプロセスを観測できない予約を知らせるまでの時間（秒）
     ///
     /// 残り時間がこれに満たない予約には知らせない（急かしても開けられる時間がないため）。

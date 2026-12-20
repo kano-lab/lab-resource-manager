@@ -374,7 +374,7 @@ the same shared directory used by `gpu-usage-reporter` above to enable it:
 | `COMPUTING_GPU_UTILIZATION_PERCENT` | `5` | The utilization at or above which a GPU counts as computing. Setting it to `0` effectively turns off the held-without-computing check |
 | `IDLE_HELD_GPU_NOTICES` | `observe` | Whether a GPU held without computation is reported to the reservation holder (`notify`) or only counted in the logs (`observe`) |
 | `IDLE_NOTICE_SILENCE_SECS` | `14400` | How long to stay quiet about a reservation after speaking up about it once |
-| `RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS` | `1,2,3,5,8` | Comma-separated hour candidates offered in the Slack DM |
+| `RESERVATION_PROPOSAL_DURATION_CANDIDATES_HOURS` | (unset) | Comma-separated hour candidates offered in the Slack DM. When unset, the DM offers lengths suggested from the person's (or the lab's) reservations of the last 90 days, falling back to `1,2,3,5,8` |
 
 **On reservations held without computation:** a process sitting on a GPU is not the same as
 computation running on it. Where memory is allocated and then left waiting — a resident

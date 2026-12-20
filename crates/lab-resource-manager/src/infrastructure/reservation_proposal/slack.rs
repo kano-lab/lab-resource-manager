@@ -208,6 +208,7 @@ fn format_duration_label(duration: Duration) -> String {
     let minutes = total_minutes % 60;
 
     match (hours, minutes) {
+        (h, 0) if h > 0 && h % 24 == 0 => format!("{}日", h / 24),
         (h, 0) if h > 0 => format!("{}時間", h),
         (0, m) => format!("{}分", m),
         (h, m) => format!("{}時間{}分", h, m),
@@ -259,6 +260,8 @@ mod tests {
     fn test_format_duration_label_whole_hours() {
         assert_eq!(format_duration_label(Duration::hours(1)), "1時間");
         assert_eq!(format_duration_label(Duration::hours(8)), "8時間");
+        assert_eq!(format_duration_label(Duration::hours(48)), "2日");
+        assert_eq!(format_duration_label(Duration::hours(36)), "36時間");
     }
 
     #[test]
