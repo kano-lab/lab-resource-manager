@@ -51,6 +51,13 @@ fn text(value: Option<&Value>) -> Option<&str> {
     value.and_then(|v| v.get("text")).and_then(Value::as_str)
 }
 
+/// 空ではいけない値（Slack は空文字を断る）
+fn check_not_empty(found: &mut Vec<String>, what: &str, value: Option<&str>) {
+    if value.is_some_and(str::is_empty) {
+        found.push(format!("{what} が空（1文字以上）"));
+    }
+}
+
 fn check_len(found: &mut Vec<String>, what: &str, value: Option<&str>, max: usize) {
     if let Some(value) = value
         && value.chars().count() > max
@@ -178,6 +185,12 @@ fn check_element(element: &Value, found: &mut Vec<String>, action_ids: &mut Hash
     {
         "button" => {
             check_len(found, "button.text", text(element.get("text")), 75);
+            check_not_empty(found, "button.text", text(element.get("text")));
+            check_not_empty(
+                found,
+                "button.value",
+                element.get("value").and_then(Value::as_str),
+            );
             check_len(
                 found,
                 "button.value",
@@ -199,6 +212,12 @@ fn check_element(element: &Value, found: &mut Vec<String>, action_ids: &mut Hash
             check_count(found, "options", options.len(), max);
             for option in options {
                 check_len(found, "option.text", text(option.get("text")), 75);
+                check_not_empty(found, "option.text", text(option.get("text")));
+                check_not_empty(
+                    found,
+                    "option.value",
+                    option.get("value").and_then(Value::as_str),
+                );
                 check_len(
                     found,
                     "option.value",
