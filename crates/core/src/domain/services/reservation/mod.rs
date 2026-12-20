@@ -27,7 +27,8 @@ pub mod reserved_slot_activity;
 
 pub use availability::{AvailabilityState, BusyPeriod, ResourceAvailability};
 pub use candidate_search::{
-    Candidate, find_candidates, find_candidates_among, find_room_candidates,
+    Candidate, SearchOptions, YieldingSlot, find_candidates, find_candidates_among,
+    find_candidates_with, find_room_candidates, find_room_candidates_with,
 };
 pub use change_interpreter::{InterpretedChanges, ReservationChangeInterpreter};
 pub use conflict_checker::ResourceConflictChecker;

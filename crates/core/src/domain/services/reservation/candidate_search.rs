@@ -7,48 +7,15 @@
 //! [`super::availability`]と同じく、重なる予約枠が無いことを空きとする。
 
 use crate::domain::aggregates::reservation::value_objects::{
-    Gpu, GpuAmount, GpuRequirement, Resource, ResourceCatalog,
+    Gpu, GpuRequirement, Resource, ResourceCatalog,
 };
 use crate::domain::common::TimePeriod;
 use crate::domain::read_models::ReservedSlotView;
+use candidate::yielding_slots;
+pub use candidate::{Candidate, SearchOptions, YieldingSlot};
+use candidate_devices::choose_devices;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeSet;
-
-/// 予約の候補: 1台のサーバーの、条件を満たすデバイスと期間
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Candidate {
-    resources: Vec<Resource>,
-    period: TimePeriod,
-    takes_yieldable: bool,
-}
-
-impl Candidate {
-    /// 押さえるデバイス（デバイス番号の順）
-    pub fn resources(&self) -> &[Resource] {
-        &self.resources
-    }
-
-    /// 押さえる期間
-    pub fn period(&self) -> &TimePeriod {
-        &self.period
-    }
-
-    /// 譲ってよい予約から時間を譲ってもらう候補か
-    ///
-    /// 予約すると、重なった譲ってよい予約は時間を譲る。同じ開始時刻なら、
-    /// 譲ってもらわずに済む組を先に選ぶ。
-    pub fn takes_yieldable(&self) -> bool {
-        self.takes_yieldable
-    }
-
-    /// デバイスのあるサーバー
-    pub fn server(&self) -> &str {
-        match &self.resources[0] {
-            Resource::Gpu(gpu) => gpu.server(),
-            Resource::Room { name } => name,
-        }
-    }
-}
 
 /// サーバーごとに、いちばん早く始められる候補を探す
 ///
@@ -69,7 +36,28 @@ pub fn find_candidates(
     catalog: &ResourceCatalog,
     slots: &[ReservedSlotView],
 ) -> Vec<Candidate> {
-    search(requirement, length, starts, catalog, slots, None)
+    find_candidates_with(
+        requirement,
+        length,
+        starts,
+        catalog,
+        slots,
+        &SearchOptions::default(),
+    )
+}
+
+/// 探し方を決めて、サーバーごとにいちばん早く始められる候補を探す
+///
+/// 引数は[`find_candidates`]に加えて、探し方（[`SearchOptions`]）。
+pub fn find_candidates_with(
+    requirement: &GpuRequirement,
+    length: Duration,
+    starts: &TimePeriod,
+    catalog: &ResourceCatalog,
+    slots: &[ReservedSlotView],
+    options: &SearchOptions,
+) -> Vec<Candidate> {
+    search(requirement, length, starts, catalog, slots, options)
 }
 
 /// 決めたGPUの中から、いちばん早く始められる候補を探す
@@ -84,7 +72,11 @@ pub fn find_candidates_among(
     slots: &[ReservedSlotView],
     devices: &[Resource],
 ) -> Vec<Candidate> {
-    search(requirement, length, starts, catalog, slots, Some(devices))
+    let options = SearchOptions {
+        among: Some(devices),
+        ..SearchOptions::default()
+    };
+    search(requirement, length, starts, catalog, slots, &options)
 }
 
 /// 部屋ごとに、いちばん早く始められる候補を探す
@@ -96,6 +88,19 @@ pub fn find_room_candidates(
     catalog: &ResourceCatalog,
     slots: &[ReservedSlotView],
 ) -> Vec<Candidate> {
+    find_room_candidates_with(length, starts, catalog, slots, &SearchOptions::default())
+}
+
+/// 探し方を決めて、部屋ごとにいちばん早く始められる候補を探す
+///
+/// `options.among`を渡すと、その部屋だけから探す。
+pub fn find_room_candidates_with(
+    length: Duration,
+    starts: &TimePeriod,
+    catalog: &ResourceCatalog,
+    slots: &[ReservedSlotView],
+    options: &SearchOptions,
+) -> Vec<Candidate> {
     if length <= Duration::zero() {
         return Vec::new();
     }
@@ -103,9 +108,19 @@ pub fn find_room_candidates(
         .resources()
         .iter()
         .filter(|resource| matches!(resource, Resource::Room { .. }))
-        .filter_map(|room| earliest_room(room, length, starts, slots))
+        .filter(|room| options.among.is_none_or(|among| among.contains(room)))
+        .filter_map(|room| {
+            earliest_room(
+                room,
+                length,
+                starts,
+                catalog,
+                slots,
+                options.avoid_yieldable,
+            )
+        })
         .collect();
-    candidates.sort_by_key(|candidate| candidate.period.start());
+    candidates.sort_by_key(|candidate| candidate.period().start());
     candidates
 }
 
@@ -115,7 +130,7 @@ fn search(
     starts: &TimePeriod,
     catalog: &ResourceCatalog,
     slots: &[ReservedSlotView],
-    allowed: Option<&[Resource]>,
+    options: &SearchOptions,
 ) -> Vec<Candidate> {
     if length <= Duration::zero() {
         return Vec::new();
@@ -126,13 +141,14 @@ fn search(
         starts,
         catalog,
         slots,
-        allowed,
+        allowed: options.among,
+        avoid_yieldable: options.avoid_yieldable,
     };
     let mut candidates: Vec<Candidate> = servers_in(catalog, requirement)
         .into_iter()
         .filter_map(|server| search.earliest_on(&server))
         .collect();
-    candidates.sort_by_key(|candidate| candidate.period.start());
+    candidates.sort_by_key(|candidate| candidate.period().start());
     candidates
 }
 
@@ -144,13 +160,16 @@ struct Search<'a> {
     catalog: &'a ResourceCatalog,
     slots: &'a [ReservedSlotView],
     allowed: Option<&'a [Resource]>,
+    avoid_yieldable: bool,
 }
 
 fn earliest_room(
     room: &Resource,
     length: Duration,
     starts: &TimePeriod,
+    catalog: &ResourceCatalog,
     slots: &[ReservedSlotView],
+    avoid_yieldable: bool,
 ) -> Option<Candidate> {
     let firm = periods_of(room, slots, false);
     let yieldable = periods_of(room, slots, true);
@@ -161,11 +180,13 @@ fn earliest_room(
             if !is_free(&firm, start, end) {
                 return None;
             }
-            Some(Candidate {
-                resources: vec![room.clone()],
-                period: TimePeriod::new(start, end).ok()?,
-                takes_yieldable: !is_free(&yieldable, start, end),
-            })
+            if avoid_yieldable && !is_free(&yieldable, start, end) {
+                return None;
+            }
+            let period = TimePeriod::new(start, end).ok()?;
+            let resources = vec![room.clone()];
+            let yields = yielding_slots(&resources, &period, slots);
+            Some(Candidate::new(resources, period, yields, catalog))
         })
 }
 
@@ -198,6 +219,7 @@ impl Search<'_> {
             catalog,
             slots,
             allowed,
+            avoid_yieldable,
         } = *self;
         let gpus: Vec<&Gpu> = gpus_of(catalog, server)
             .into_iter()
@@ -233,23 +255,16 @@ impl Search<'_> {
                 };
                 let free = free_of(false);
                 if let Some(resources) = choose_devices(&free, requirement, catalog) {
-                    return Some(Candidate {
-                        resources,
-                        period,
-                        takes_yieldable: false,
-                    });
+                    return Some(Candidate::new(resources, period, Vec::new(), catalog));
                 }
                 // 譲ってもらって空くGPUが無ければ、選び直しても同じ
                 let free_if_yielded = free_of(true);
-                if free_if_yielded.len() == free.len() {
+                if avoid_yieldable || free_if_yielded.len() == free.len() {
                     return None;
                 }
                 let resources = choose_devices(&free_if_yielded, requirement, catalog)?;
-                Some(Candidate {
-                    resources,
-                    period,
-                    takes_yieldable: true,
-                })
+                let yields = yielding_slots(&resources, &period, slots);
+                Some(Candidate::new(resources, period, yields, catalog))
             })
     }
 }
@@ -313,87 +328,10 @@ fn start_times(starts: &TimePeriod, busy: &[&Periods]) -> Vec<DateTime<Utc>> {
         .collect()
 }
 
-/// 空いているデバイスから、条件を満たすいちばん少ない組を選ぶ
-///
-/// NVLink が要るときは、NVLink の組の中（と1台だけの組）から選ぶ。台数が同じなら
-/// デバイス番号の小さい組を選ぶ。
-fn choose_devices(
-    free: &[&Gpu],
-    requirement: &GpuRequirement,
-    catalog: &ResourceCatalog,
-) -> Option<Vec<Resource>> {
-    pools(free, requirement, catalog)
-        .into_iter()
-        .filter_map(|pool| pick_from(pool, requirement, catalog))
-        .filter(|resources| requirement.is_met_by(resources, catalog))
-        .min_by_key(|resources| (resources.len(), device_numbers(resources)))
-}
-
-/// 選ぶ元にするデバイスの集まり
-fn pools<'a>(
-    free: &[&'a Gpu],
-    requirement: &GpuRequirement,
-    catalog: &ResourceCatalog,
-) -> Vec<Vec<&'a Gpu>> {
-    if !requirement.needs_nvlink() {
-        return vec![free.to_vec()];
-    }
-    let linked = catalog.nvlink_groups().iter().map(|group| {
-        free.iter()
-            .copied()
-            .filter(|gpu| group.contains_all(gpu.server(), &[gpu.device_number()]))
-            .collect()
-    });
-    let single = free.iter().map(|gpu| vec![*gpu]);
-    linked.chain(single).collect()
-}
-
-/// 集まりから、条件の量を満たす最小の組を取る
-fn pick_from(
-    mut pool: Vec<&Gpu>,
-    requirement: &GpuRequirement,
-    catalog: &ResourceCatalog,
-) -> Option<Vec<Resource>> {
-    pool.sort_by_key(|gpu| gpu.device_number());
-    let picked: Vec<&Gpu> = match requirement.amount() {
-        GpuAmount::Count(count) => pool.into_iter().take(count.get() as usize).collect(),
-        GpuAmount::TotalMemory(memory) => {
-            // メモリの大きい順に足し、合計に届いたところで止める（台数が最も少なくなる）
-            pool.sort_by_key(|gpu| std::cmp::Reverse(catalog.gpu_memory(gpu)));
-            let wanted = u64::from(memory.gb());
-            let mut total = 0u64;
-            let mut picked: Vec<&Gpu> = pool
-                .into_iter()
-                .take_while(|gpu| {
-                    let needs_more = total < wanted;
-                    total += catalog.gpu_memory(gpu).map_or(0, |m| u64::from(m.gb()));
-                    needs_more
-                })
-                .collect();
-            picked.sort_by_key(|gpu| gpu.device_number());
-            picked
-        }
-    };
-    if picked.is_empty() {
-        return None;
-    }
-    Some(
-        picked
-            .into_iter()
-            .map(|gpu| Resource::Gpu(gpu.clone()))
-            .collect(),
-    )
-}
-
-fn device_numbers(resources: &[Resource]) -> Vec<u32> {
-    resources
-        .iter()
-        .filter_map(|resource| match resource {
-            Resource::Gpu(gpu) => Some(gpu.device_number()),
-            Resource::Room { .. } => None,
-        })
-        .collect()
-}
+#[path = "candidate.rs"]
+mod candidate;
+#[path = "candidate_devices.rs"]
+mod candidate_devices;
 
 #[cfg(test)]
 #[path = "candidate_search_tests.rs"]

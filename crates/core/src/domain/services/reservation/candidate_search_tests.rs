@@ -1,5 +1,6 @@
+use super::candidate_devices::device_numbers;
 use super::*;
-use crate::domain::aggregates::reservation::value_objects::{GpuMemory, NvlinkGroup};
+use crate::domain::aggregates::reservation::value_objects::{GpuAmount, GpuMemory, NvlinkGroup};
 use crate::domain::common::EmailAddress;
 use chrono::TimeZone;
 use std::num::NonZeroU32;
@@ -229,4 +230,104 @@ fn summary_rooms(candidates: &[Candidate]) -> Vec<(String, u32)> {
         .iter()
         .map(|c| (c.server().to_string(), c.period().start().hour()))
         .collect()
+}
+
+fn slot_held_by(holder: &str, resources: Vec<Resource>, from: u32, to: u32) -> ReservedSlotView {
+    crate::testing::reserved_slot_of_new_one_time_reservation(
+        EmailAddress::new(holder.to_string()).unwrap(),
+        TimePeriod::new(at(from), at(to)).unwrap(),
+        resources,
+        None,
+    )
+    .unwrap()
+}
+
+#[test]
+fn nvlink_connected_devices_are_chosen_first_by_default() {
+    // この catalog の NVLink の組は 0-1 と 2-3。0 と 3 が埋まっていると、どちらの組も欠ける
+    let slots = [slot(vec![gpu("Thalys", 0), gpu("Thalys", 3)], 8, 20)];
+    let two = GpuRequirement::new(Some("Thalys".to_string()), count(2), false);
+
+    let candidates = search(&two, hours(2), &slots);
+
+    // つながった組が無いので、番号の小さい組を選ぶ
+    assert_eq!(
+        summary(&candidates),
+        vec![("Thalys".to_string(), vec![1, 2], 9)]
+    );
+    assert!(!candidates[0].is_nvlink_connected());
+
+    let free_pair = search(&two, hours(2), &[slot(vec![gpu("Thalys", 0)], 8, 20)]);
+    // 2-3 がつながって空いているので、番号の小さい 1, 2 より先に選ぶ
+    assert_eq!(
+        summary(&free_pair),
+        vec![("Thalys".to_string(), vec![2, 3], 9)]
+    );
+    assert!(free_pair[0].is_nvlink_connected());
+}
+
+#[test]
+fn required_nvlink_waits_for_a_connected_pair() {
+    let slots = [slot(vec![gpu("Thalys", 0), gpu("Thalys", 3)], 8, 12)];
+    let two = GpuRequirement::new(Some("Thalys".to_string()), count(2), true);
+
+    assert_eq!(
+        summary(&search(&two, hours(2), &slots)),
+        vec![("Thalys".to_string(), vec![0, 1], 12)]
+    );
+}
+
+#[test]
+fn a_candidate_says_who_yields_which_time() {
+    use crate::domain::aggregates::reservation::value_objects::Sharing;
+
+    // Freccia の 0 は田中さん（9〜12時）、1 は佐藤さん（10〜11時）の譲渡可の予約
+    let slots = [
+        slot_held_by("tanaka@example.com", vec![gpu("Freccia", 0)], 9, 12)
+            .with_sharing(Sharing::Yieldable),
+        slot_held_by("sato@example.com", vec![gpu("Freccia", 1)], 10, 11)
+            .with_sharing(Sharing::Yieldable),
+    ];
+    let two = GpuRequirement::new(Some("Freccia".to_string()), count(2), false);
+
+    let candidates = search(&two, hours(4), &slots);
+
+    let yields = candidates[0].yields();
+    assert_eq!(yields.len(), 2);
+    assert_eq!(yields[0].holder_email().as_str(), "tanaka@example.com");
+    assert_eq!(yields[0].resources(), &[gpu("Freccia", 0)]);
+    assert_eq!(
+        yields[0].overlap(),
+        &TimePeriod::new(at(9), at(12)).unwrap()
+    );
+    assert_eq!(yields[1].holder_email().as_str(), "sato@example.com");
+    assert_eq!(
+        yields[1].overlap(),
+        &TimePeriod::new(at(10), at(11)).unwrap()
+    );
+}
+
+#[test]
+fn avoiding_yieldable_reservations_waits_until_they_end() {
+    use crate::domain::aggregates::reservation::value_objects::Sharing;
+
+    let slots = [
+        slot(vec![gpu("Freccia", 0)], 9, 20).with_sharing(Sharing::Yieldable),
+        slot(vec![gpu("Freccia", 1)], 9, 14),
+    ];
+    let one = GpuRequirement::new(Some("Freccia".to_string()), count(1), false);
+    let avoid = SearchOptions {
+        avoid_yieldable: true,
+        ..SearchOptions::default()
+    };
+
+    let taking = search(&one, hours(2), &slots);
+    let avoiding = find_candidates_with(&one, hours(2), &starts(), &catalog(), &slots, &avoid);
+
+    assert!(taking[0].takes_yieldable());
+    assert_eq!(
+        summary(&avoiding),
+        vec![("Freccia".to_string(), vec![1], 14)]
+    );
+    assert!(!avoiding[0].takes_yieldable());
 }
