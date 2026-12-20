@@ -8,15 +8,6 @@ use crate::interface::slack::constants::*;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, Utc};
 use slack_morphism::prelude::*;
 
-/// 長さの主な選択肢（分、表示）
-const LENGTHS: [(u32, &str); 5] = [
-    (120, "2時間"),
-    (480, "8時間"),
-    (1440, "1日"),
-    (4320, "3日"),
-    (7200, "5日"),
-];
-
 /// 「ほかの長さ」の選択肢（分、表示）
 const OTHER_LENGTHS: [(u32, &str); 10] = [
     (30, "30分"),
@@ -151,15 +142,18 @@ fn when_blocks(form: &FindForm, now: DateTime<Utc>) -> Vec<SlackBlock> {
 }
 
 fn length_blocks(form: &FindForm, now: DateTime<Utc>) -> Vec<SlackBlock> {
-    let mut options: Vec<_> = LENGTHS
+    let mut options: Vec<_> = form
+        .length_steps
         .iter()
-        .map(|(minutes, text)| choice(text, &minutes.to_string()))
+        .map(|minutes| choice(&length_label(*minutes), &minutes.to_string()))
         .collect();
     options.push(choice("ほかの長さ", LENGTH_OTHER));
     options.push(choice("終了日時を指定", LENGTH_UNTIL));
     let current = match form.length_minutes {
         None => LENGTH_UNTIL.to_string(),
-        Some(_) if form.length_other => LENGTH_OTHER.to_string(),
+        Some(minutes) if form.length_other || !form.length_steps.contains(&minutes) => {
+            LENGTH_OTHER.to_string()
+        }
         Some(minutes) => minutes.to_string(),
     };
     let mut blocks = vec![
@@ -169,7 +163,11 @@ fn length_blocks(form: &FindForm, now: DateTime<Utc>) -> Vec<SlackBlock> {
             vec![radio(ACTION_FIND_LENGTH, options, &current)],
         ),
     ];
-    if form.length_other {
+    if form.length_other
+        || form
+            .length_minutes
+            .is_some_and(|m| !form.length_steps.contains(&m))
+    {
         let options = OTHER_LENGTHS
             .iter()
             .map(|(minutes, text)| plain_choice(text, &minutes.to_string()))
@@ -194,6 +192,16 @@ fn length_blocks(form: &FindForm, now: DateTime<Utc>) -> Vec<SlackBlock> {
         ));
     }
     blocks
+}
+
+/// 長さの表示（例: "30分"、"2時間"、"3日"）
+fn length_label(minutes: u32) -> String {
+    match minutes {
+        m if m < 60 => format!("{m}分"),
+        m if m % (24 * 60) == 0 => format!("{}日", m / (24 * 60)),
+        m if m % 60 == 0 => format!("{}時間", m / 60),
+        m => format!("{}時間{}分", m / 60, m % 60),
+    }
 }
 
 fn amount_blocks(form: &FindForm) -> Vec<SlackBlock> {

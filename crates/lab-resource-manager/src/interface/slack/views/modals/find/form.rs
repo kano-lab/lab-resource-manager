@@ -7,6 +7,7 @@ use crate::domain::aggregates::reservation::value_objects::{
     GpuAmount, GpuMemory, GpuRequirement, ResourceSelection,
 };
 use crate::domain::common::TimePeriod;
+use crate::domain::services::reservation::length_suggestions;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
@@ -63,6 +64,9 @@ pub struct FindForm {
     /// 長さを「ほかの長さ」から選んでいるか
     #[serde(default)]
     pub length_other: bool,
+    /// 長さの主な選択肢（分、短い順）。開いたときに最近の予約の長さから作る
+    #[serde(default = "default_length_steps")]
+    pub length_steps: Vec<u32>,
     /// 終了日時を指定するときの日
     pub until_day: Option<NaiveDate>,
     /// 終了日時を指定するときの時刻
@@ -87,6 +91,7 @@ impl Default for FindForm {
             at_time: None,
             length_minutes: Some(120),
             length_other: false,
+            length_steps: default_length_steps(),
             until_day: None,
             until_time: None,
             amount: Amount::default(),
@@ -121,7 +126,32 @@ pub enum FindQuery {
     },
 }
 
+/// 何も分からないときの長さの選択肢（分）
+fn default_length_steps() -> Vec<u32> {
+    length_suggestions::default_lengths()
+        .iter()
+        .filter_map(|length| u32::try_from(length.num_minutes()).ok())
+        .collect()
+}
+
 impl FindForm {
+    /// 長さの選択肢を持たせた入力。長さは選択肢の真ん中を選んでおく
+    pub fn with_length_steps(lengths: &[Duration]) -> Self {
+        let steps: Vec<u32> = lengths
+            .iter()
+            .filter_map(|length| u32::try_from(length.num_minutes()).ok())
+            .filter(|minutes| *minutes > 0)
+            .collect();
+        if steps.is_empty() {
+            return Self::default();
+        }
+        Self {
+            length_minutes: Some(steps[steps.len() / 2]),
+            length_steps: steps,
+            ..Self::default()
+        }
+    }
+
     /// `private_metadata`から読む。読めなければ既定の入力
     pub fn from_metadata(metadata: Option<&str>) -> Self {
         metadata

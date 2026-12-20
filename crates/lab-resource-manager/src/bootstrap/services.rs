@@ -11,7 +11,7 @@ use crate::application::usecases::describe_monitoring::{
 use crate::application::usecases::{
     AcceptReservationProposalUseCase, CancelReservedSlotUseCase, CheckResourceAvailabilityUseCase,
     CreateReservationUseCase, EndReservedSlotEarlyUseCase, FindCandidatesUseCase,
-    GrantUserResourceAccessUseCase, UpdateReservedSlotUseCase,
+    GrantUserResourceAccessUseCase, SuggestLengthsUseCase, UpdateReservedSlotUseCase,
 };
 use crate::domain::aggregates::reservation::ResourceCatalog;
 use crate::domain::ports::repositories::ReservedSlotQuery;
@@ -34,8 +34,8 @@ use std::sync::Arc;
 /// 書き込みが成功したら、空きを答えるための写し（`slot_snapshot`）を読み直す。
 pub(super) type Repository = RefreshSnapshotOnWrite<GoogleCalendarReservationRepository>;
 
-/// 空きを答える写しが持つ範囲（今から過去へ）
-const SNAPSHOT_LOOKBACK_DAYS: i64 = 1;
+/// 空きを答える写しが持つ範囲（今から過去へ）。最近の予約の長さから長さの選択肢を作るために90日持つ
+const SNAPSHOT_LOOKBACK_DAYS: i64 = 90;
 /// 空きを答える写しが持つ範囲（今から先へ）。`/free`と空きの検索が見る範囲を含む
 const SNAPSHOT_HORIZON_DAYS: i64 = 60;
 /// これより古くなった写しでは答えず、カレンダーに問い合わせる
@@ -68,6 +68,7 @@ pub(super) struct ReservationUseCases {
     pub check_availability:
         Arc<CheckResourceAvailabilityUseCase<dyn ReservedSlotQuery + Send + Sync>>,
     pub find_candidates: Arc<FindCandidatesUseCase<dyn ReservedSlotQuery + Send + Sync>>,
+    pub suggest_lengths: Arc<SuggestLengthsUseCase<dyn ReservedSlotQuery + Send + Sync>>,
 }
 
 impl Services {
@@ -160,7 +161,11 @@ impl ReservationUseCases {
                 availability_source.clone(),
                 catalog.clone(),
             )),
-            find_candidates: Arc::new(FindCandidatesUseCase::new(availability_source, catalog)),
+            find_candidates: Arc::new(FindCandidatesUseCase::new(
+                availability_source.clone(),
+                catalog,
+            )),
+            suggest_lengths: Arc::new(SuggestLengthsUseCase::new(availability_source)),
         }
     }
 }
