@@ -148,3 +148,16 @@ fn gpus_are_nvlink_connected_only_inside_one_group() {
     assert!(!catalog.are_nvlink_connected("Thalys", &[1, 2]));
     assert!(catalog.are_nvlink_connected("Thalys", &[2]));
 }
+
+#[test]
+fn a_room_capacity_is_known_only_for_rooms_in_the_catalog() {
+    let five = std::num::NonZeroU32::new(5).unwrap();
+    let with_capacity = catalog().with_room_capacity("会議室A", five).unwrap();
+
+    assert_eq!(with_capacity.room_capacity("会議室A"), Some(five));
+    assert_eq!(with_capacity.room_capacity("会議室B"), None);
+    assert_eq!(
+        catalog().with_room_capacity("会議室B", five),
+        Err(ResourceSelectionError::UnknownRoom("会議室B".to_string()))
+    );
+}

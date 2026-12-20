@@ -121,6 +121,8 @@ devices = [0, 1]
 
 [[rooms]]
 name = "Meeting Room A"
+# Optional: capacity, used when searching rooms by number of people
+capacity = 5
 
 [[rooms.notifications]]
 type = "slack"
@@ -143,6 +145,9 @@ notification destinations. The `[storage]` section maps resource names to their 
 **GPU memory and NVLink**: `memory_gb` and `[[servers.nvlink]]` are optional. They let a search find GPUs by total memory
 or only among NVLink-connected devices. Startup fails if `memory_gb` is 0, if an NVLink group lists fewer than two
 devices, or if it lists a device that is not configured.
+
+**Room capacity**: `capacity` is optional. A room search by number of people shows rooms whose capacity is at
+least that number; rooms without a capacity are always shown. Startup fails if `capacity` is 0.
 
 **Timezone Configuration**: You can optionally specify a timezone for each notification
 destination using IANA timezone names (e.g., `Asia/Tokyo`, `America/New_York`,

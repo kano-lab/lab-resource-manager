@@ -1667,6 +1667,7 @@ mod rooms {
         config.rooms = vec![RoomConfig {
             name: ROOM.to_string(),
             notifications: vec![],
+            capacity: None,
         }];
         let mut calendars = HashMap::new();
         calendars.insert("Thalys".to_string(), CALENDAR_ID.to_string());

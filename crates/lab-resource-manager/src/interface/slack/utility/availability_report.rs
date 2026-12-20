@@ -192,6 +192,7 @@ mod tests {
             rooms: vec![RoomConfig {
                 name: "Meeting Room A".to_string(),
                 notifications: room_notifications,
+                capacity: None,
             }],
         }
     }

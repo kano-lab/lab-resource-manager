@@ -109,6 +109,7 @@ pub fn find_room_candidates_with(
         .iter()
         .filter(|resource| matches!(resource, Resource::Room { .. }))
         .filter(|room| options.among.is_none_or(|among| among.contains(room)))
+        .filter(|room| fits(room, options.people, catalog))
         .filter_map(|room| {
             earliest_room(
                 room,
@@ -188,6 +189,16 @@ fn earliest_room(
             let yields = yielding_slots(&resources, &period, slots);
             Some(Candidate::new(resources, period, yields, catalog))
         })
+}
+
+/// 部屋が利用人数を収められるか（定員が分からない部屋は収められるものとする）
+fn fits(room: &Resource, people: Option<u32>, catalog: &ResourceCatalog) -> bool {
+    let (Some(people), Resource::Room { name }) = (people, room) else {
+        return true;
+    };
+    catalog
+        .room_capacity(name)
+        .is_none_or(|capacity| capacity.get() >= people)
 }
 
 /// 条件の対象になるサーバー（一覧の順）

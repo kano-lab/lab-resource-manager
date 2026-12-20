@@ -17,6 +17,8 @@ pub struct CandidateFilter {
     pub among: Option<ResourceSelection>,
     /// 譲渡可の予約と重なる候補を出さない
     pub avoid_yieldable: bool,
+    /// 部屋の利用人数（部屋を探すときだけ使う）
+    pub people: Option<u32>,
 }
 
 impl CandidateFilter {
@@ -25,7 +27,13 @@ impl CandidateFilter {
         Self {
             among,
             avoid_yieldable,
+            people: None,
         }
+    }
+
+    /// 部屋の利用人数を加えた絞り方を返す
+    pub fn with_people(self, people: Option<u32>) -> Self {
+        Self { people, ..self }
     }
 }
 
@@ -97,6 +105,7 @@ impl<R: ReservedSlotQuery + ?Sized> FindCandidatesUseCase<R> {
         let options = SearchOptions {
             among: among.as_deref(),
             avoid_yieldable: filter.avoid_yieldable,
+            people: None,
         };
         Ok(candidate_search::find_candidates_with(
             requirement,
@@ -125,6 +134,7 @@ impl<R: ReservedSlotQuery + ?Sized> FindCandidatesUseCase<R> {
         let options = SearchOptions {
             among: among.as_deref(),
             avoid_yieldable: filter.avoid_yieldable,
+            people: filter.people,
         };
         Ok(candidate_search::find_room_candidates_with(
             length,

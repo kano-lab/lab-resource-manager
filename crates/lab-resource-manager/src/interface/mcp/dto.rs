@@ -455,6 +455,7 @@ mod tests {
             rooms: vec![RoomConfig {
                 name: "会議室A".to_string(),
                 notifications: vec![],
+                capacity: None,
             }],
         }
     }

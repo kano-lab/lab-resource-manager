@@ -331,3 +331,27 @@ fn avoiding_yieldable_reservations_waits_until_they_end() {
     );
     assert!(!avoiding[0].takes_yieldable());
 }
+
+#[test]
+fn rooms_too_small_for_the_people_are_left_out() {
+    let room = |name: &str| Resource::Room {
+        name: name.to_string(),
+    };
+    let catalog = ResourceCatalog::new([room("小部屋"), room("会議室"), room("広間")])
+        .with_room_capacity("小部屋", std::num::NonZeroU32::new(2).unwrap())
+        .unwrap()
+        .with_room_capacity("会議室", std::num::NonZeroU32::new(6).unwrap())
+        .unwrap();
+    let four = SearchOptions {
+        people: Some(4),
+        ..SearchOptions::default()
+    };
+
+    let candidates = find_room_candidates_with(hours(1), &starts(), &catalog, &[], &four);
+
+    assert_eq!(
+        summary_rooms(&candidates),
+        vec![("会議室".to_string(), 9), ("広間".to_string(), 9)],
+        "定員の分からない広間は残す"
+    );
+}

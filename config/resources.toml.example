@@ -94,6 +94,8 @@ model = "A100 80GB PCIe"
 
 [[rooms]]
 name = "Meeting Room A"
+# 定員（オプション）。利用人数で部屋を探すときに使う。書かない部屋は人数で絞らない
+capacity = 5
 
 [[rooms.notifications]]
 type = "slack"
