@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/kano-lab/lab-resource-manager/compare/lab-resource-manager-core-v0.2.0...lab-resource-manager-core-v0.2.1) - 2026-12-20
+
+### Added
+
+- rebuild the reservation screens after the second review ([#274](https://github.com/kano-lab/lab-resource-manager/pull/274))
+- give rooms a capacity and find rooms for a number of people ([#272](https://github.com/kano-lab/lab-resource-manager/pull/272))
+- keep both parts when a yieldable reservation is overlapped in the middle ([#271](https://github.com/kano-lab/lab-resource-manager/pull/271))
+- prefer NVLink by default and say who yields what ([#270](https://github.com/kano-lab/lab-resource-manager/pull/270))
+
 ## [0.2.0](https://github.com/kano-lab/lab-resource-manager/compare/lab-resource-manager-core-v0.1.0...lab-resource-manager-core-v0.2.0) - 2026-12-20
 
 ### Added
