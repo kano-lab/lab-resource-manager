@@ -1,5 +1,6 @@
 //! リソース予約モーダルビルダー
 
+use crate::domain::read_models::ReservedSlotView;
 use crate::infrastructure::config::ResourceConfig;
 use crate::interface::slack::constants::*;
 use chrono::{Local, Timelike};
@@ -16,17 +17,9 @@ pub struct ReserveModalParams<'a> {
     pub selected_server: Option<&'a str>,
     /// あらかじめ選んでおくデバイス番号（GPU選択時のみ）
     pub selected_devices: &'a [u32],
-    /// 更新対象の予約ID（Noneの場合は新規作成）
-    pub slot_id: Option<&'a str>,
-    /// モーダルのコールバックID（デフォルト: "reserve_submit"）
-    pub callback_id: Option<&'a str>,
-    /// モーダルのタイトル（デフォルト: "リソース予約"）
-    pub title: Option<&'a str>,
-    /// 送信ボタンのテキスト（デフォルト: "予約する"）
-    pub submit_text: Option<&'a str>,
 }
 
-/// 予約作成・更新用のモーダルを作成
+/// 予約作成用のモーダルを作成
 ///
 /// # 引数
 /// * `config` - リソース設定
@@ -39,10 +32,6 @@ pub fn create_reserve_modal(config: &ResourceConfig, params: &ReserveModalParams
         resource_type,
         selected_server,
         selected_devices,
-        slot_id,
-        callback_id,
-        title,
-        submit_text,
     } = *params;
 
     // 現在時刻を取得してデフォルト値を設定
@@ -97,34 +86,62 @@ pub fn create_reserve_modal(config: &ResourceConfig, params: &ReserveModalParams
     add_datetime_blocks(&mut blocks, &start_date, &start_time, &end_date, &end_time);
 
     // 備考（常に表示、オプション）
-    blocks.push(SlackBlock::Input(
-        SlackInputBlock::new(
-            pt!("備考"),
-            SlackInputBlockElement::PlainTextInput(
-                SlackBlockPlainTextInputElement::new()
-                    .with_action_id(SlackActionId::new(ACTION_RESERVE_NOTES.to_string()))
-                    .with_multiline(true),
-            ),
-        )
-        .with_optional(true),
-    ));
+    blocks.push(notes_block(None));
 
-    // モーダルの作成
-    let callback_id = callback_id.unwrap_or(CALLBACK_RESERVE_SUBMIT);
-    let title = title.unwrap_or("リソース予約");
-    let submit_text = submit_text.unwrap_or("予約する");
+    SlackView::Modal(
+        SlackModalView::new(pt!("リソース予約"), blocks)
+            .with_callback_id(CALLBACK_RESERVE_SUBMIT.into())
+            .with_submit(pt!("予約する"))
+            .with_close(pt!("キャンセル")),
+    )
+}
 
-    let mut modal_view = SlackModalView::new(pt!(title), blocks)
-        .with_callback_id(callback_id.into())
-        .with_submit(pt!(submit_text))
-        .with_close(pt!("キャンセル"));
+/// 予約枠の変更用のモーダルを作成
+///
+/// 今の期間と備考を入れた状態で開く。変更できるのは期間と備考だけなので、リソースは
+/// 選ぶ欄ではなく表示だけにする（選び直すと作成用のフォームに作り直されてしまう、という
+/// 入口もなくなる）。
+///
+/// # 引数
+/// * `slot` - 変更する予約枠
+/// * `summary` - 予約枠の要約（対象リソースと期間）
+pub fn create_update_modal(slot: &ReservedSlotView, summary: &str) -> SlackView {
+    let start = slot.time_period().start().with_timezone(&Local);
+    let end = slot.time_period().end().with_timezone(&Local);
 
-    // slot_idがあればprivate_metadataに設定
-    if let Some(id) = slot_id {
-        modal_view = modal_view.with_private_metadata(id.into());
+    let mut blocks: Vec<SlackBlock> = vec![SlackBlock::Section(
+        SlackSectionBlock::new().with_text(md!(summary.to_string())),
+    )];
+    add_datetime_blocks(
+        &mut blocks,
+        &start.format("%Y-%m-%d").to_string(),
+        &start.format("%H:%M").to_string(),
+        &end.format("%Y-%m-%d").to_string(),
+        &end.format("%H:%M").to_string(),
+    );
+    blocks.push(notes_block(slot.notes().map(String::as_str)));
+
+    SlackView::Modal(
+        SlackModalView::new(pt!("予約更新"), blocks)
+            .with_callback_id(CALLBACK_RESERVE_UPDATE.into())
+            .with_submit(pt!("更新"))
+            .with_close(pt!("キャンセル"))
+            .with_private_metadata(slot.id().as_str().to_string()),
+    )
+}
+
+/// 備考の入力欄（任意）
+fn notes_block(initial: Option<&str>) -> SlackBlock {
+    let mut element = SlackBlockPlainTextInputElement::new()
+        .with_action_id(SlackActionId::new(ACTION_RESERVE_NOTES.to_string()))
+        .with_multiline(true);
+    if let Some(initial) = initial.filter(|notes| !notes.is_empty()) {
+        element = element.with_initial_value(initial.to_string());
     }
-
-    SlackView::Modal(modal_view)
+    SlackBlock::Input(
+        SlackInputBlock::new(pt!("備考"), SlackInputBlockElement::PlainTextInput(element))
+            .with_optional(true),
+    )
 }
 
 /// サーバーのデバイスリストから選択肢を生成
@@ -431,5 +448,55 @@ mod tests {
             vec!["0"],
             "表示中のサーバーにない番号を選ぼうとすると、Slackが選択肢と対応づけられない"
         );
+    }
+
+    fn update_slot(notes: Option<&str>) -> ReservedSlotView {
+        use crate::domain::aggregates::reservation::Reservation;
+        use crate::domain::aggregates::reservation::value_objects::{Gpu, Resource};
+        use crate::domain::common::{EmailAddress, TimePeriod};
+        use chrono::TimeZone;
+
+        let start = Local
+            .with_ymd_and_hms(2027, 6, 7, 14, 0, 0)
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let period = TimePeriod::new(start, start + chrono::Duration::hours(5)).unwrap();
+        let reservation = Reservation::one_time(
+            EmailAddress::new("a@example.com".to_string()).unwrap(),
+            period.clone(),
+            vec![Resource::Gpu(Gpu::new(
+                "gpu-server-1".to_string(),
+                0,
+                "A100".to_string(),
+            ))],
+            notes.map(str::to_string),
+        )
+        .unwrap();
+        let slot = reservation.slots_in(&period).first().unwrap().clone();
+        ReservedSlotView::of(&reservation, &slot)
+    }
+
+    #[test]
+    fn the_update_modal_starts_from_the_current_period_and_notes() {
+        let view = create_update_modal(&update_slot(Some("評価の続き")), "💻 gpu-server-1 GPU0");
+        let json = serde_json::to_string(&view).unwrap();
+
+        assert!(json.contains("\"initial_date\":\"2027-06-07\""), "{json}");
+        assert!(json.contains("\"initial_time\":\"14:00\""), "{json}");
+        assert!(json.contains("\"initial_time\":\"19:00\""), "{json}");
+        assert!(json.contains("評価の続き"), "{json}");
+        assert!(json.contains(CALLBACK_RESERVE_UPDATE), "{json}");
+    }
+
+    #[test]
+    fn the_update_modal_has_nothing_that_rebuilds_it() {
+        let view = create_update_modal(&update_slot(None), "💻 gpu-server-1 GPU0");
+        let json = serde_json::to_string(&view).unwrap();
+
+        assert!(
+            !json.contains("\"dispatch_action\":true"),
+            "選び直しの欄があると、作り直したときに作成用のフォームになる: {json}"
+        );
+        assert!(!json.contains(ACTION_RESERVE_SERVER_SELECT), "{json}");
     }
 }
