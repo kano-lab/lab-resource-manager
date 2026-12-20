@@ -1,14 +1,13 @@
 //! リソース予約モーダル送信ハンドラ
 
 use crate::application::error::ApplicationError;
-use crate::domain::aggregates::reservation::value_objects::{ReservedSlotId, ResourceSelection};
+use crate::domain::aggregates::reservation::value_objects::ResourceSelection;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::constants::*;
-use crate::interface::slack::utility::conflict_message;
+use crate::interface::slack::utility::creation_result;
 use crate::interface::slack::utility::datetime_parser::parse_datetime;
 use crate::interface::slack::utility::extract_form_data;
-use crate::interface::slack::utility::reservation_summary;
 use crate::interface::slack::utility::user_feedback;
 use crate::interface::slack::utility::user_resolver;
 use slack_morphism::prelude::*;
@@ -27,7 +26,6 @@ where
     // Get dependencies
     let create_reservation_usecase = &app.usecases().create_reservation;
     let identity_repo = &app.repositories().identity_link;
-    let config = app.resource_config();
 
     // Extract form values
     let resource_type =
@@ -78,50 +76,32 @@ where
         )
         .await;
 
-    // エフェメラルメッセージで結果を送信
-    let message_text = match reservation_result {
-        Ok(slot_id) => {
-            info!(
-                reserved_slot_id = %slot_id.as_str(),
-                holder = %logged_holder,
-                resources = %logged_resources,
-                start = %logged_start,
-                end = %logged_end,
-                origin = "slack",
-                "reservation created"
-            );
-            format!(
-                "✅ 予約しました\n\n{}",
-                // 単発予約は予約枠を1つだけ持ち、予約のIDがそのまま予約枠のIDになる
-                reservation_summary::describe(
-                    app,
-                    &ReservedSlotId::from_string(slot_id.as_str().to_string())
-                )
-                .await
-            )
-        }
-        Err(ApplicationError::ResourceConflict { conflicts }) => {
-            warn!(
-                holder = %logged_holder,
-                resources = %logged_resources,
-                conflicts = conflicts.len(),
-                origin = "slack",
-                "reservation rejected: resources already booked"
-            );
-            let conflict_detail = conflict_message::build(&conflicts, config, identity_repo).await;
-            format!("❌ 予約の作成に失敗しました\n\n{}", conflict_detail)
-        }
-        Err(e) => {
-            error!(
-                holder = %logged_holder,
-                resources = %logged_resources,
-                origin = "slack",
-                error = %e,
-                "creating the reservation failed"
-            );
-            format!("❌ 予約の作成に失敗しました\n\n{}", e)
-        }
-    };
+    match &reservation_result {
+        Ok(slot_id) => info!(
+            reserved_slot_id = %slot_id.as_str(),
+            holder = %logged_holder,
+            resources = %logged_resources,
+            start = %logged_start,
+            end = %logged_end,
+            origin = "slack",
+            "reservation created"
+        ),
+        Err(ApplicationError::ResourceConflict { conflicts }) => warn!(
+            holder = %logged_holder,
+            resources = %logged_resources,
+            conflicts = conflicts.len(),
+            origin = "slack",
+            "reservation rejected: resources already booked"
+        ),
+        Err(e) => error!(
+            holder = %logged_holder,
+            resources = %logged_resources,
+            origin = "slack",
+            error = %e,
+            "creating the reservation failed"
+        ),
+    }
+    let message_text = creation_result::message(app, &reservation_result).await;
 
     // 結果は本人に必ず届ける（チャンネルに出せなければ DM）
     user_feedback::tell(app, &user_id, message_text).await;

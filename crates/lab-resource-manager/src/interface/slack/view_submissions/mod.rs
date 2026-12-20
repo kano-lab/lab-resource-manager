@@ -19,6 +19,7 @@
 //! | `register_email` | `registration` | メールアドレス登録 |
 //! | `link_user` | `link_user` | ユーザーリンク（管理者用） |
 //! | `reserve_submit` | `reserve` | リソース予約作成 |
+//! | `find_confirm` | `find_confirm` | 「空きを探す」画面の候補を確認して予約 |
 //!
 //! ## モジュール
 //!
@@ -27,6 +28,7 @@
 //! - `link_user`: ユーザーリンクモーダルの送信処理
 //! - `reserve`: リソース予約作成モーダルの送信処理
 
+pub mod find_confirm;
 pub mod form_errors;
 pub mod link_user;
 pub mod registration;

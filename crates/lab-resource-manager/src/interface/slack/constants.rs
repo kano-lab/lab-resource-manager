@@ -62,3 +62,45 @@ pub const ACTION_FREE_SHOW_DAY: &str = "free_show_day";
 pub const ACTION_FREE_SELECT_DAY: &str = "free_select_day";
 /// 空いているリソースを選んだ状態で予約モーダルを開くボタンのアクション
 pub const ACTION_FREE_RESERVE: &str = "free_reserve";
+
+// アクションID・コールバックID - 「空きを探す」画面
+//
+// 画面の中の操作は`ACTION_FIND_PREFIX`で始まるIDでまとめて受ける。
+/// 「空きを探す」画面の操作のIDに共通する接頭辞
+pub const ACTION_FIND_PREFIX: &str = "find_";
+/// いつから（ラジオボタン）
+pub const ACTION_FIND_WHEN: &str = "find_when";
+/// 開始日（日時を指定するとき）
+pub const ACTION_FIND_AT_DAY: &str = "find_at_day";
+/// 開始時刻（日時を指定するとき）
+pub const ACTION_FIND_AT_TIME: &str = "find_at_time";
+/// 長さ（ラジオボタン）
+pub const ACTION_FIND_LENGTH: &str = "find_length";
+/// ほかの長さ（セレクトメニュー）
+pub const ACTION_FIND_LENGTH_OTHER: &str = "find_length_other";
+/// 終了日（終了日時を指定するとき）
+pub const ACTION_FIND_UNTIL_DAY: &str = "find_until_day";
+/// 終了時刻（終了日時を指定するとき）
+pub const ACTION_FIND_UNTIL_TIME: &str = "find_until_time";
+/// どれだけ（台数・メモリの合計・部屋）
+pub const ACTION_FIND_AMOUNT: &str = "find_amount";
+/// GPUの台数
+pub const ACTION_FIND_COUNT: &str = "find_count";
+/// GPUメモリの合計（GB）
+pub const ACTION_FIND_MEMORY: &str = "find_memory";
+/// 「条件を細かく」の開け閉め
+pub const ACTION_FIND_DETAILS: &str = "find_details";
+/// サーバーを絞る
+pub const ACTION_FIND_SERVER: &str = "find_server";
+/// GPUを個別に選ぶ
+pub const ACTION_FIND_DEVICES: &str = "find_devices";
+/// NVLinkでつながったGPUが要るか
+pub const ACTION_FIND_NVLINK: &str = "find_nvlink";
+/// 候補の予約ボタン（候補ごとに番号を付ける）
+pub const ACTION_FIND_RESERVE: &str = "find_reserve_";
+/// 確認画面の、他の人が使えるか
+pub const ACTION_FIND_SHARING: &str = "confirm_sharing";
+/// 「空きを探す」画面のコールバックID
+pub const CALLBACK_FIND: &str = "find";
+/// 候補を予約する前の確認画面のコールバックID
+pub const CALLBACK_FIND_CONFIRM: &str = "find_confirm";

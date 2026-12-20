@@ -69,15 +69,104 @@ pub fn find_candidates(
     catalog: &ResourceCatalog,
     slots: &[ReservedSlotView],
 ) -> Vec<Candidate> {
+    search(requirement, length, starts, catalog, slots, None)
+}
+
+/// 決めたGPUの中から、いちばん早く始められる候補を探す
+///
+/// 利用者がGPUを個別に選んだときに使う。引数は[`find_candidates`]に加えて、
+/// 選んでよいGPU（`devices`）。条件はこの中で満たす。
+pub fn find_candidates_among(
+    requirement: &GpuRequirement,
+    length: Duration,
+    starts: &TimePeriod,
+    catalog: &ResourceCatalog,
+    slots: &[ReservedSlotView],
+    devices: &[Resource],
+) -> Vec<Candidate> {
+    search(requirement, length, starts, catalog, slots, Some(devices))
+}
+
+/// 部屋ごとに、いちばん早く始められる候補を探す
+///
+/// 引数と戻り値は[`find_candidates`]と同じ（条件を除く）。
+pub fn find_room_candidates(
+    length: Duration,
+    starts: &TimePeriod,
+    catalog: &ResourceCatalog,
+    slots: &[ReservedSlotView],
+) -> Vec<Candidate> {
     if length <= Duration::zero() {
         return Vec::new();
     }
-    let mut candidates: Vec<Candidate> = servers_in(catalog, requirement)
-        .into_iter()
-        .filter_map(|server| earliest_on(&server, requirement, length, starts, catalog, slots))
+    let mut candidates: Vec<Candidate> = catalog
+        .resources()
+        .iter()
+        .filter(|resource| matches!(resource, Resource::Room { .. }))
+        .filter_map(|room| earliest_room(room, length, starts, slots))
         .collect();
     candidates.sort_by_key(|candidate| candidate.period.start());
     candidates
+}
+
+fn search(
+    requirement: &GpuRequirement,
+    length: Duration,
+    starts: &TimePeriod,
+    catalog: &ResourceCatalog,
+    slots: &[ReservedSlotView],
+    allowed: Option<&[Resource]>,
+) -> Vec<Candidate> {
+    if length <= Duration::zero() {
+        return Vec::new();
+    }
+    let search = Search {
+        requirement,
+        length,
+        starts,
+        catalog,
+        slots,
+        allowed,
+    };
+    let mut candidates: Vec<Candidate> = servers_in(catalog, requirement)
+        .into_iter()
+        .filter_map(|server| search.earliest_on(&server))
+        .collect();
+    candidates.sort_by_key(|candidate| candidate.period.start());
+    candidates
+}
+
+/// 1つの検索の入力
+struct Search<'a> {
+    requirement: &'a GpuRequirement,
+    length: Duration,
+    starts: &'a TimePeriod,
+    catalog: &'a ResourceCatalog,
+    slots: &'a [ReservedSlotView],
+    allowed: Option<&'a [Resource]>,
+}
+
+fn earliest_room(
+    room: &Resource,
+    length: Duration,
+    starts: &TimePeriod,
+    slots: &[ReservedSlotView],
+) -> Option<Candidate> {
+    let firm = periods_of(room, slots, false);
+    let yieldable = periods_of(room, slots, true);
+    start_times(starts, &[&firm, &yieldable])
+        .into_iter()
+        .find_map(|start| {
+            let end = start + length;
+            if !is_free(&firm, start, end) {
+                return None;
+            }
+            Some(Candidate {
+                resources: vec![room.clone()],
+                period: TimePeriod::new(start, end).ok()?,
+                takes_yieldable: !is_free(&yieldable, start, end),
+            })
+        })
 }
 
 /// 条件の対象になるサーバー（一覧の順）
@@ -100,57 +189,69 @@ fn servers_in(catalog: &ResourceCatalog, requirement: &GpuRequirement) -> Vec<St
 ///
 /// 空きが変わるのは予約枠が終わる時刻だけなので、`starts`の始まりと、その中で
 /// 予約枠が終わる時刻だけを開始時刻として試す。
-fn earliest_on(
-    server: &str,
-    requirement: &GpuRequirement,
-    length: Duration,
-    starts: &TimePeriod,
-    catalog: &ResourceCatalog,
-    slots: &[ReservedSlotView],
-) -> Option<Candidate> {
-    let gpus = gpus_of(catalog, server);
-    let firm: Vec<Periods> = gpus
-        .iter()
-        .map(|gpu| periods_of(gpu, slots, false))
-        .collect();
-    let yieldable: Vec<Periods> = gpus
-        .iter()
-        .map(|gpu| periods_of(gpu, slots, true))
-        .collect();
-    let all_busy: Vec<&Periods> = firm.iter().chain(&yieldable).collect();
-    start_times(starts, &all_busy)
-        .into_iter()
-        .find_map(|start| {
-            let end = start + length;
-            let period = TimePeriod::new(start, end).ok()?;
-            let free_of = |include_yieldable: bool| -> Vec<&Gpu> {
-                gpus.iter()
-                    .enumerate()
-                    .filter(|(i, _)| is_free(&firm[*i], start, end))
-                    .filter(|(i, _)| include_yieldable || is_free(&yieldable[*i], start, end))
-                    .map(|(_, gpu)| *gpu)
-                    .collect()
-            };
-            let free = free_of(false);
-            if let Some(resources) = choose_devices(&free, requirement, catalog) {
-                return Some(Candidate {
+impl Search<'_> {
+    fn earliest_on(&self, server: &str) -> Option<Candidate> {
+        let Search {
+            requirement,
+            length,
+            starts,
+            catalog,
+            slots,
+            allowed,
+        } = *self;
+        let gpus: Vec<&Gpu> = gpus_of(catalog, server)
+            .into_iter()
+            .filter(|gpu| {
+                allowed.is_none_or(|allowed| {
+                    allowed
+                        .iter()
+                        .any(|resource| matches!(resource, Resource::Gpu(g) if g == *gpu))
+                })
+            })
+            .collect();
+        let firm: Vec<Periods> = gpus
+            .iter()
+            .map(|gpu| periods_of(&Resource::Gpu((*gpu).clone()), slots, false))
+            .collect();
+        let yieldable: Vec<Periods> = gpus
+            .iter()
+            .map(|gpu| periods_of(&Resource::Gpu((*gpu).clone()), slots, true))
+            .collect();
+        let all_busy: Vec<&Periods> = firm.iter().chain(&yieldable).collect();
+        start_times(starts, &all_busy)
+            .into_iter()
+            .find_map(|start| {
+                let end = start + length;
+                let period = TimePeriod::new(start, end).ok()?;
+                let free_of = |include_yieldable: bool| -> Vec<&Gpu> {
+                    gpus.iter()
+                        .enumerate()
+                        .filter(|(i, _)| is_free(&firm[*i], start, end))
+                        .filter(|(i, _)| include_yieldable || is_free(&yieldable[*i], start, end))
+                        .map(|(_, gpu)| *gpu)
+                        .collect()
+                };
+                let free = free_of(false);
+                if let Some(resources) = choose_devices(&free, requirement, catalog) {
+                    return Some(Candidate {
+                        resources,
+                        period,
+                        takes_yieldable: false,
+                    });
+                }
+                // 譲ってもらって空くGPUが無ければ、選び直しても同じ
+                let free_if_yielded = free_of(true);
+                if free_if_yielded.len() == free.len() {
+                    return None;
+                }
+                let resources = choose_devices(&free_if_yielded, requirement, catalog)?;
+                Some(Candidate {
                     resources,
                     period,
-                    takes_yieldable: false,
-                });
-            }
-            // 譲ってもらって空くGPUが無ければ、選び直しても同じ
-            let free_if_yielded = free_of(true);
-            if free_if_yielded.len() == free.len() {
-                return None;
-            }
-            let resources = choose_devices(&free_if_yielded, requirement, catalog)?;
-            Some(Candidate {
-                resources,
-                period,
-                takes_yieldable: true,
+                    takes_yieldable: true,
+                })
             })
-        })
+    }
 }
 
 /// 予約枠の期間（開始, 終了）の並び
@@ -167,18 +268,17 @@ fn gpus_of<'a>(catalog: &'a ResourceCatalog, server: &str) -> Vec<&'a Gpu> {
         .collect()
 }
 
-/// GPUを押さえている予約枠の期間（開始の早い順）
+/// リソースを押さえている予約枠の期間（開始の早い順）
 ///
 /// `yieldable`が真なら譲ってよい予約枠だけ、偽ならそれ以外だけを集める。
-fn periods_of(gpu: &Gpu, slots: &[ReservedSlotView], yieldable: bool) -> Periods {
-    let resource = Resource::Gpu(gpu.clone());
+fn periods_of(resource: &Resource, slots: &[ReservedSlotView], yieldable: bool) -> Periods {
     let mut periods: Periods = slots
         .iter()
         .filter(|slot| slot.sharing().yields_to_others() == yieldable)
         .filter(|slot| {
             slot.resources()
                 .iter()
-                .any(|reserved| reserved.conflicts_with(&resource))
+                .any(|reserved| reserved.conflicts_with(resource))
         })
         .map(|slot| (slot.time_period().start(), slot.time_period().end()))
         .collect();

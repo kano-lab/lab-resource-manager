@@ -2,15 +2,16 @@
 
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
+use crate::interface::slack::block_actions::find_modal;
 use crate::interface::slack::slack_client::modals;
 use crate::interface::slack::utility::user_resolver;
-use crate::interface::slack::views::modals::{registration, reserve};
+use crate::interface::slack::views::modals::registration;
 use slack_morphism::prelude::*;
 use tracing::{debug, info};
 
 /// /reserve スラッシュコマンドを処理
 ///
-/// ユーザーが紐付け済みの場合は予約モーダルを表示、未紐付けの場合はメール登録モーダルを表示
+/// ユーザーが紐付け済みの場合は「空きを探す」画面を表示、未紐付けの場合はメール登録モーダルを表示
 pub async fn handle<R>(
     app: &SlackApp<R>,
     event: SlackCommandEvent,
@@ -22,7 +23,6 @@ where
     let trigger_id = &event.trigger_id;
 
     // Get dependencies
-    let config = app.resource_config();
     let slack_client = app.slack_client();
     let bot_token = app.bot_token();
     let identity_repo = &app.repositories().identity_link;
@@ -44,22 +44,13 @@ where
         return Ok(SlackCommandEventResponse::new(SlackMessageContent::new()));
     }
 
-    // Linked: Show reservation modal
+    // Linked: Show the find-availability modal
     info!(
         slack_user = %user_id,
-        "opening the reservation modal"
+        "opening the find-availability modal"
     );
 
-    // Create and open reservation modal
-    let initial_server = config.servers.first().map(|s| s.name.as_str());
-    let modal = reserve::create_reserve_modal(
-        config,
-        &reserve::ReserveModalParams {
-            selected_server: initial_server,
-            ..Default::default()
-        },
-    );
-
+    let modal = find_modal::initial_view(app).await;
     modals::open(slack_client, bot_token, trigger_id, modal).await?;
 
     debug!("reservation modal opened");

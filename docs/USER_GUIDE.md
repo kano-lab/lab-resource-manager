@@ -84,25 +84,30 @@ this command up front.
 /reserve
 ```
 
-This opens the reservation modal.
+This opens the "空きを探す" (find availability) modal. Choose three things and the matching candidates
+are listed at the bottom; they are re-listed as soon as you change anything.
 
-The modal asks for:
+- **When** (いつから): now, in 30 minutes, in 1 or 3 hours, later today, tomorrow, or a date and time.
+  If nothing is free then, candidates start as soon as something is
+- **Length** (長さ): 2 hours, 8 hours, 1, 3 or 5 days, another length, or an explicit end time
+- **How much** (どれだけ): a number of GPUs, a total amount of GPU memory (e.g. at least 160 GB), or a room
 
-- **Resource type**: GPU server or meeting room
-- **Server, or room**: chosen from a list depending on the type
-- **Devices** (GPU servers only): checkboxes for which devices to use. Leave them all unchecked to reserve the whole server
-- **Start and end time**: defaults to now through one hour from now
-- **Notes** (optional): free text
+"▸ 条件を細かく" narrows the search to one server, to GPUs you pick, or to NVLink-connected GPUs.
 
-On submit, you get an ephemeral message with the reservation ID if it succeeded, or one naming the
-conflicting reservation, resource, and time if it didn't.
+Each candidate shows the server and GPUs (with their total memory when known) and the time. Its "予約"
+button opens a confirmation where you choose:
 
-Use `/free` if you want to check what's available first. Its response also carries a "Reserve what's
-free" button that opens this same modal.
+- **Others** (他の人は): may not use it (default), may use it alongside (overlaps only with other such
+  reservations), or may book over it (the overlapped time is given up)
+- **Notes** (optional)
 
-**Note**: if the input is invalid, for example the start time is after the end time, the modal just
-closes without an error message and no reservation is created. If your reservation doesn't show up,
-double-check the times and try again.
+The result, with the reservation's details, comes as a message only you can see. If someone else booked
+the same resources between seeing the candidate and confirming, you get the conflicting reservation instead.
+
+A candidate marked "譲ってもらう" overlaps someone's "may book over it" reservation. Reserving it shortens
+that reservation by the overlap, and its holder gets a DM.
+
+Use `/free` if you want to check what's available first.
 
 ## Reserving Directly in Your Calendar App
 
@@ -322,8 +327,8 @@ See [Getting Started](#1-register-your-email-address) for the full walkthrough.
 /reserve
 ```
 
-Opens the reservation modal. Specify the resource type (GPU server or meeting room), the target,
-devices, start/end time, and notes, then submit to create the reservation.
+Opens the find-availability modal. Choose when, how long and how much; pick a candidate and confirm it
+to create the reservation.
 
 See [Getting Started](#2-reserve-a-resource) for the full walkthrough.
 

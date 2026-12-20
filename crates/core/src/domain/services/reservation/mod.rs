@@ -24,7 +24,9 @@ pub mod errors;
 pub mod reserved_slot_activity;
 
 pub use availability::{AvailabilityState, BusyPeriod, ResourceAvailability};
-pub use candidate_search::{Candidate, find_candidates};
+pub use candidate_search::{
+    Candidate, find_candidates, find_candidates_among, find_room_candidates,
+};
 pub use change_interpreter::{InterpretedChanges, ReservationChangeInterpreter};
 pub use conflict_checker::ResourceConflictChecker;
 pub use errors::ResourceConflictError;
