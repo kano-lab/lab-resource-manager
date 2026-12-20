@@ -7,6 +7,7 @@
 
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
+use crate::interface::slack::utility::user_resolver;
 use slack_morphism::prelude::*;
 use tracing::{error, warn};
 
@@ -55,5 +56,28 @@ where
     );
     if let Err(e) = session.chat_post_message(&message).await {
         error!(error = %e, "delivering the result by DM failed");
+    }
+}
+
+/// 押した人のメールアドレス。登録されていなければ、登録の仕方を伝えて`None`を返す
+///
+/// 予約の操作はメールアドレスで本人を確かめる。未登録の人が押したときに黙って何も
+/// 起きないと、壊れているように見える。
+pub async fn registered_email<R>(app: &SlackApp<R>, user_id: &SlackUserId) -> Option<String>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    match user_resolver::resolve_user_email(user_id, &app.repositories().identity_link).await {
+        Ok(email) => Some(email),
+        Err(_) => {
+            tell(
+                app,
+                user_id,
+                "ℹ️ この操作には、メールアドレスの登録が必要です。`/reserve` を打つと登録できます。"
+                    .to_string(),
+            )
+            .await;
+            None
+        }
     }
 }
