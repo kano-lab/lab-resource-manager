@@ -31,11 +31,11 @@ impl Reservation {
     /// 誰が譲らせるかは問わない。譲ってよいと決めたのは予約者自身だからである。
     /// 残すのは、重なりより前の部分があればそれ、無ければ後ろの部分である。
     /// 予約枠を2つに分けないのは、予約枠が予約の中の1つの回だからである。
-    /// 何も残らなければ予約枠を取り消す（単発予約なら予約も取り消し済みになる）。
+    /// 何も残らなければ予約枠をキャンセルする（単発予約なら予約もキャンセル済みになる）。
     ///
     /// # Errors
     /// - 譲ってよい予約でない場合、`ReservationError::NotYieldable`
-    /// - 取り消し済みの場合、`ReservationError::AlreadyCancelled`
+    /// - キャンセル済みの場合、`ReservationError::AlreadyCancelled`
     /// - 予約枠が無い場合、`ReservationError::NoSuchSlot`
     pub fn yield_slot(
         &mut self,

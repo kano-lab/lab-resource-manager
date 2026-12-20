@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// 最初の予約枠と繰り返しの規則から、回ごとの予約枠が決まる。回の時刻は規則の時間帯で
 /// 数える（「毎週月曜10時」は、その時間帯の10時）。時刻の長さは最初の予約枠と同じ。
 ///
-/// 規則どおりでない回（時間や備考を変えた回、取り消した回）は、例外として回の本来の
+/// 規則どおりでない回（時間や備考を変えた回、キャンセルした回）は、例外として回の本来の
 /// 開始時刻ごとに持つ。例外は回ごとに保存先での版を持つ。
 ///
 /// 読んだあとに変えた回も覚えておく。保存するときに書くのはその回だけで、ほかの回を
@@ -41,7 +41,7 @@ pub enum ExceptionChange {
         /// この回の備考
         notes: Option<String>,
     },
-    /// 取り消した回
+    /// キャンセルした回
     Cancelled,
 }
 
@@ -136,7 +136,7 @@ impl RecurringSchedule {
             .has_occurrence_at(self.first.start(), self.time_zone, start)
     }
 
-    /// 本来`start`に始まる回の予約枠（取り消した回や、規則に無い回なら`None`）
+    /// 本来`start`に始まる回の予約枠（キャンセルした回や、規則に無い回なら`None`）
     pub(super) fn slot(
         &self,
         start: DateTime<Utc>,

@@ -64,7 +64,7 @@ where
         settle_notification(
             app,
             block_actions,
-            &format!("🗑️ <@{}> が取り消しました", user.id),
+            &format!("🗑️ <@{}> がキャンセルしました", user.id),
         )
         .await;
     }

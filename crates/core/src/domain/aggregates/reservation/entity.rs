@@ -10,13 +10,13 @@ use chrono::{DateTime, Utc};
 
 /// 予約（集約の根）
 ///
-/// 予約者が、リソースを使う時間を前もって押さえる約束。作る・取り消すの単位である。
+/// 予約者が、リソースを使う時間を前もって押さえる約束。作成とキャンセルの単位である。
 /// 予約者・リソース・備考はどの予約にもあり、いつ押さえるかは日程（[`Schedule`]）が表す。
 /// 条件（[`GpuRequirement`]）で GPU を求めた予約は、押さえたリソースと並べてその条件も持つ。
 ///
 /// 予約が実際に押さえている時間である予約枠（[`ReservedSlot`]）は、予約の中の回である。
 /// 予約は予約枠をフィールドとして持たず、日程から求める（[`Self::slot`]、[`Self::slots_in`]）。
-/// 予約枠への操作（時間の変更・今で終了・取り消し）もすべて予約を通す。決まりは予約が
+/// 予約枠への操作（時間の変更・今で終了・キャンセル）もすべて予約を通す。決まりは予約が
 /// 一か所で守る。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reservation {
@@ -60,7 +60,7 @@ impl Schedule {
 pub enum ReservationStatus {
     /// 有効
     Active,
-    /// 取り消し済み。どの操作も受け付けず、保存すると保存先から消える
+    /// キャンセル済み。どの操作も受け付けず、保存すると保存先から消える
     Cancelled,
 }
 
@@ -93,7 +93,7 @@ impl Reservation {
 
     /// 保存先から読んだ予約を組み立てる（リポジトリからの再構築用）
     ///
-    /// 保存先にある予約は取り消されていない。`version`は保存先での版で、
+    /// 保存先にある予約はキャンセルされていない。`version`は保存先での版で、
     /// まだ保存していない予約なら`None`。
     ///
     /// # Errors
@@ -228,7 +228,7 @@ impl Reservation {
 
     /// 鍵で指した予約枠を求める
     ///
-    /// 取り消し済みの予約や、日程に無い回なら`None`を返す。
+    /// キャンセル済みの予約や、日程に無い回なら`None`を返す。
     pub fn slot(&self, key: &OccurrenceKey) -> Option<ReservedSlot> {
         if self.status == ReservationStatus::Cancelled {
             return None;
@@ -276,7 +276,7 @@ impl Reservation {
     ///
     /// # Errors
     /// - 予約者でない場合、`ReservationError::NotHolder`
-    /// - 取り消し済みの場合、`ReservationError::AlreadyCancelled`
+    /// - キャンセル済みの場合、`ReservationError::AlreadyCancelled`
     /// - 予約枠が無い場合、`ReservationError::NoSuchSlot`
     pub fn reschedule_slot(
         &mut self,
@@ -308,7 +308,7 @@ impl Reservation {
 
     /// 進行中の予約枠を`at`の時点で締める（今で終了）
     ///
-    /// 取り消しが予約枠そのものを無かったことにするのに対し、今で終了は
+    /// キャンセルが予約枠そのものを無かったことにするのに対し、今で終了は
     /// 開始から`at`までを使った事実として残し、残りの時間だけを空きに戻す。
     ///
     /// # Errors
@@ -328,10 +328,10 @@ impl Reservation {
         Ok(self.replace_slot(&slot, shortened, notes, true))
     }
 
-    /// 予約枠を取り消す
+    /// 予約枠をキャンセルする
     ///
-    /// 単発予約の予約枠を取り消すと、その予約も取り消し済みになる。定期予約の予約枠を
-    /// 取り消しても、予約とほかの予約枠は残る。
+    /// 単発予約の予約枠をキャンセルすると、その予約もキャンセル済みになる。定期予約の予約枠を
+    /// キャンセルしても、予約とほかの予約枠は残る。
     ///
     /// # Errors
     /// `reschedule_slot`と同じ
@@ -354,20 +354,20 @@ impl Reservation {
         }
     }
 
-    /// 予約を取り消す
+    /// 予約をキャンセルする
     ///
-    /// 取り消し済みの状態にする。保存すると保存先から消える。
+    /// キャンセル済みの状態にする。保存すると保存先から消える。
     ///
     /// # Errors
     /// - 予約者でない場合、`ReservationError::NotHolder`
-    /// - 取り消し済みの場合、`ReservationError::AlreadyCancelled`
+    /// - キャンセル済みの場合、`ReservationError::AlreadyCancelled`
     pub fn cancel(&mut self, by: &EmailAddress) -> Result<ReservationEvent, ReservationError> {
         self.ensure_operable(by)?;
         self.status = ReservationStatus::Cancelled;
         Ok(ReservationEvent::Cancelled(self.clone()))
     }
 
-    /// 予約者本人が、取り消されていない予約を操作しようとしているか確かめる
+    /// 予約者本人が、キャンセルされていない予約を操作しようとしているか確かめる
     fn ensure_operable(&self, by: &EmailAddress) -> Result<(), ReservationError> {
         if by != &self.holder_email {
             return Err(ReservationError::NotHolder { actor: by.clone() });

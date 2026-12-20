@@ -32,7 +32,7 @@ use tracing::{error, info, warn};
 /// 上限なしにはできない。
 const NOTIFICATION_WATCH_WINDOW_DAYS: i64 = 60;
 
-/// `shutdown`が取り消されるまで、`interval`ごとに`tick`を繰り返す
+/// `shutdown`がキャンセルされるまで、`interval`ごとに`tick`を繰り返す
 fn spawn_periodic<F, Fut>(
     interval: Duration,
     shutdown: CancellationToken,

@@ -185,7 +185,7 @@ async fn a_slot_that_ran_its_course_is_not_announced() {
 
     assert!(
         notifier.take().is_empty(),
-        "予定どおり終わって見えなくなった予約枠は、取り消しではない"
+        "予定どおり終わって見えなくなった予約枠は、キャンセルではない"
     );
 }
 
@@ -267,7 +267,7 @@ async fn cancelling_one_occurrence_of_a_recurring_reservation_is_announced_as_th
             events.as_slice(),
             [ReservationEvent::SlotCancelled { slot, .. }] if slot.key() == &second
         ),
-        "定期予約の取り消しではなく、その回の取り消しとして伝える: {events:?}"
+        "定期予約のキャンセルではなく、その回のキャンセルとして伝える: {events:?}"
     );
 }
 
@@ -391,6 +391,6 @@ async fn cancelling_a_recurring_reservation_from_one_occurrence_on_is_one_announ
     let events = notifier.take();
     assert!(
         matches!(events.as_slice(), [ReservationEvent::Changed(reservation)] if reservation.id().as_str() == "series"),
-        "取り消した51個の予約枠ごとではなく、1件: {events:?}"
+        "キャンセルした51個の予約枠ごとではなく、1件: {events:?}"
     );
 }

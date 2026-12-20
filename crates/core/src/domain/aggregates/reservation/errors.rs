@@ -14,7 +14,7 @@ pub enum ReservationError {
     /// まだ始まっていない予約枠を今で終了しようとした
     ///
     /// 使い始める前の予約枠には使った時間が存在しない。残すべき実績がないため、
-    /// この場合に取れる操作は取り消しである。
+    /// この場合に取れる操作はキャンセルである。
     NotYetStarted {
         /// 予約枠の開始時刻
         start: DateTime<Utc>,
@@ -28,9 +28,9 @@ pub enum ReservationError {
         /// 操作しようとした人
         actor: EmailAddress,
     },
-    /// 取り消し済みの予約を操作しようとした
+    /// キャンセル済みの予約を操作しようとした
     AlreadyCancelled,
-    /// 予約の日程に無い回を指した（取り消した回を含む）
+    /// 予約の日程に無い回を指した（キャンセルした回を含む）
     NoSuchSlot(OccurrenceKey),
     /// 譲ってよい予約ではないのに、時間を譲らせようとした
     NotYieldable,
@@ -62,7 +62,7 @@ impl fmt::Display for ReservationError {
             ReservationError::NotYetStarted { start, at } => {
                 write!(
                     f,
-                    "まだ始まっていない予約枠です（開始時刻: {}、指定時刻: {}）。今で終了ではなく取り消してください。",
+                    "まだ始まっていない予約枠です（開始時刻: {}、指定時刻: {}）。今で終了ではなくキャンセルしてください。",
                     start.format("%Y-%m-%d %H:%M:%S"),
                     at.format("%Y-%m-%d %H:%M:%S")
                 )
@@ -72,7 +72,7 @@ impl fmt::Display for ReservationError {
                 "予約者本人だけが操作できます（操作しようとした人: {}）",
                 actor.as_str()
             ),
-            ReservationError::AlreadyCancelled => write!(f, "すでに取り消された予約です。"),
+            ReservationError::AlreadyCancelled => write!(f, "すでにキャンセルされた予約です。"),
             ReservationError::NoSuchSlot(key) => {
                 write!(f, "この予約にその予約枠はありません（{:?}）。", key)
             }

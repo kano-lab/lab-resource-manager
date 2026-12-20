@@ -557,7 +557,7 @@ impl GoogleCalendarReservationRepository {
     /// 繰り返しイベントと、その規則どおりでない回のイベントから、定期予約の日程を組み立てる
     ///
     /// 回の時刻は、繰り返しイベントの開始時刻の時間帯で数える（指定が無ければUTC）。
-    /// 回のイベントからは、期間と備考と版を読む。削除された回は取り消した回になる。
+    /// 回のイベントからは、期間と備考と版を読む。削除された回はキャンセルした回になる。
     fn parse_recurring_schedule(
         event: &Event,
         lines: &[String],
@@ -1249,7 +1249,7 @@ impl ReservationRepository for GoogleCalendarReservationRepository {
                     "reservation removed from the calendar"
                 );
             }
-            // 保存していないまま取り消した予約は、カレンダーに書くものが無い
+            // 保存していないままキャンセルした予約は、カレンダーに書くものが無い
             (ReservationStatus::Cancelled, None) => {}
         }
         Ok(())

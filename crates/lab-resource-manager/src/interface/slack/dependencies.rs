@@ -35,7 +35,7 @@ where
     pub get_reserved_slot: Arc<GetReservedSlotUseCase<R>>,
     /// 予約を更新する
     pub update_reserved_slot: Arc<UpdateReservedSlotUseCase<R>>,
-    /// 予約を取り消す
+    /// 予約をキャンセルする
     pub cancel_reserved_slot: Arc<CancelReservedSlotUseCase<R>>,
     /// 進行中の予約を今の時点で締める
     pub end_reserved_slot_early: Arc<EndReservedSlotEarlyUseCase<R>>,

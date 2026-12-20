@@ -91,7 +91,7 @@ where
 
     /// Slackからのイベントを受け付ける
     ///
-    /// Socket Modeでつなぎ、`shutdown`が取り消されるか接続が終わるまで受け付ける。
+    /// Socket Modeでつなぎ、`shutdown`がキャンセルされるか接続が終わるまで受け付ける。
     /// 終えるときは、受け付けたイベントの処理が終わるのを待つ。
     pub async fn run(
         self: Arc<Self>,

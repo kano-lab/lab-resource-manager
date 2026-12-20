@@ -39,24 +39,24 @@ pub mod defaults {
         "🔄 予約更新\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 単発予約を今で終了したときのデフォルトテンプレート（`{time}`は終了後の期間）
     pub const ENDED_EARLY: &str =
-        "⏹️ 予約を今で終了\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
-    /// 予約取り消し時のデフォルトテンプレート
+        "⏹️ 予約を今すぐ返却\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
+    /// 予約キャンセル時のデフォルトテンプレート
     pub const CANCELLED: &str =
-        "🗑️ 予約取り消し\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
+        "🗑️ 予約キャンセル\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 予約競合時のデフォルトテンプレート（1件の競合）
     pub const CONFLICT: &str = "⚠️ 予約が重複しています\n👤 予約者\n{user}\n\n📅 競合する期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 定期予約作成時のデフォルトテンプレート
     pub const RECURRING_CREATED: &str = "🔁 新規定期予約\n👤 {user}\n\n🗓️ 繰り返し\n{recurrence}\n\n📅 時間帯（初回）\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 定期予約変更時のデフォルトテンプレート
     pub const RECURRING_UPDATED: &str = "🔁 定期予約変更\n👤 {user}\n\n🗓️ 繰り返し\n{recurrence}\n\n📅 時間帯（初回）\n{time}\n\n{resource_label}\n{resource}{notes}";
-    /// 定期予約取り消し時のデフォルトテンプレート
-    pub const RECURRING_CANCELLED: &str = "🗑️ 定期予約取り消し\n👤 {user}\n\n🗓️ 繰り返し\n{recurrence}\n\n📅 時間帯（初回）\n{time}\n\n{resource_label}\n{resource}{notes}";
+    /// 定期予約キャンセル時のデフォルトテンプレート
+    pub const RECURRING_CANCELLED: &str = "🗑️ 定期予約キャンセル\n👤 {user}\n\n🗓️ 繰り返し\n{recurrence}\n\n📅 時間帯（初回）\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 定期予約の予約枠が1つだけ変更されたときのデフォルトテンプレート
     pub const SLOT_UPDATED: &str = "🔄 定期予約の予約枠を変更\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 定期予約の予約枠を1つ今で終了したときのデフォルトテンプレート
-    pub const SLOT_ENDED_EARLY: &str = "⏹️ 定期予約の予約枠を今で終了\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
-    /// 定期予約の予約枠が1つだけ取り消されたときのデフォルトテンプレート
-    pub const SLOT_CANCELLED: &str = "🗑️ 定期予約の予約枠を取り消し\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
+    pub const SLOT_ENDED_EARLY: &str = "⏹️ 定期予約の予約枠を今すぐ返却\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
+    /// 定期予約の予約枠が1つだけキャンセルされたときのデフォルトテンプレート
+    pub const SLOT_CANCELLED: &str = "🗑️ 定期予約の予約枠をキャンセル\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 複数競合時の各項目テンプレート（見出しなし）
     pub const CONFLICT_ITEM: &str = "👤 {user}\n\n📅 {time}\n\n{resource_label}\n{resource}{notes}";
 }
@@ -158,7 +158,7 @@ impl<'a> TemplateRenderer<'a> {
         self.render_one_time(template, reservation, user_display)
     }
 
-    /// 単発予約の取り消しメッセージをレンダリング
+    /// 単発予約のキャンセルメッセージをレンダリング
     pub fn render_cancelled(&self, reservation: &Reservation, user_display: &str) -> String {
         let template = self
             .templates
@@ -219,7 +219,7 @@ impl<'a> TemplateRenderer<'a> {
         self.render_slot(template, reservation, slot, user_display)
     }
 
-    /// 定期予約の予約枠1つの取り消しメッセージをレンダリング
+    /// 定期予約の予約枠1つのキャンセルメッセージをレンダリング
     pub fn render_slot_cancelled(
         &self,
         reservation: &Reservation,
@@ -279,7 +279,7 @@ impl<'a> TemplateRenderer<'a> {
         self.render_recurring(template, reservation, user_display)
     }
 
-    /// 定期予約取り消しメッセージをレンダリング
+    /// 定期予約キャンセルメッセージをレンダリング
     pub fn render_recurring_cancelled(
         &self,
         reservation: &Reservation,
@@ -560,7 +560,7 @@ mod tests {
 
         let ended = renderer.render_ended_early(&reservation, "<@U1>");
 
-        assert!(ended.contains("⏹️ 予約を今で終了"), "{ended}");
+        assert!(ended.contains("⏹️ 予約を今すぐ返却"), "{ended}");
         assert!(!ended.contains("予約更新"), "{ended}");
     }
 
@@ -827,7 +827,7 @@ mod tests {
         assert!(
             renderer
                 .render_recurring_cancelled(&reservation, "<@U12345>")
-                .contains("🗑️ 定期予約取り消し")
+                .contains("🗑️ 定期予約キャンセル")
         );
     }
 

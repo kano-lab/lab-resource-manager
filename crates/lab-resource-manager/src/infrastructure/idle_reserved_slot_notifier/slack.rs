@@ -149,8 +149,8 @@ fn format_memory(used_memory_mib: u64) -> String {
 /// 未使用の予約を知らせるDMのBlock Kitメッセージを構築する（純粋関数、ユニットテスト対象）
 fn build_idle_blocks(slot: &ReservedSlotView, text: &str) -> Vec<SlackBlock> {
     let slot_id = slot.id().as_str();
-    // 取り消しのボタンは置かない。このDMは予約の途中で届くので、残りを手放すなら
-    // 今で終了で足りる。取り消すと、それまで使った分の記録まで消えてしまう
+    // キャンセルのボタンは置かない。このDMは予約の途中で届くので、残りを手放すなら
+    // 今で終了で足りる。キャンセルすると、それまで使った分の記録まで消えてしまう
 
     let blocks_json = serde_json::json!([
         {
@@ -167,7 +167,7 @@ fn build_idle_blocks(slot: &ReservedSlotView, text: &str) -> Vec<SlackBlock> {
                     "type": "button",
                     "text": {
                         "type": "plain_text",
-                        "text": "⏹️ 今で終了する"
+                        "text": "⏹️ 今すぐ返却"
                     },
                     "style": "primary",
                     "action_id": ACTION_IDLE_END_EARLY,
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(
             elements.len(),
             2,
-            "終了・継続の2択（取り消しは置かない）: {json}"
+            "終了・継続の2択（キャンセルは置かない）: {json}"
         );
         for element in elements {
             assert_eq!(

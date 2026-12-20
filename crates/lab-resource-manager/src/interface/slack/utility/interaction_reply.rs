@@ -76,11 +76,12 @@ mod tests {
 
     #[test]
     fn a_settled_notification_keeps_the_original_and_adds_what_happened() {
-        let content = settled_notification("🔔 新規予約\n予約の中身", "🗑️ <@U1> が取り消しました");
+        let content =
+            settled_notification("🔔 新規予約\n予約の中身", "🗑️ <@U1> がキャンセルしました");
         let json = serde_json::to_string(&serde_json::to_value(&content).unwrap()).unwrap();
 
         assert!(json.contains("予約の中身"), "{json}");
-        assert!(json.contains("が取り消しました"), "{json}");
+        assert!(json.contains("がキャンセルしました"), "{json}");
         assert!(!json.contains("\"actions\""), "ボタンが残っている: {json}");
     }
 

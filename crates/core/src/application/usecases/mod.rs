@@ -43,9 +43,9 @@
 
 /// 事後予約提案の受諾
 pub mod accept_reservation_proposal;
-/// 予約（定期予約ならそのすべての予約枠）を取り消すユースケース
+/// 予約（定期予約ならそのすべての予約枠）をキャンセルするユースケース
 pub mod cancel_reservation;
-/// 予約枠を取り消すユースケース
+/// 予約枠をキャンセルするユースケース
 pub mod cancel_reserved_slot;
 /// 指定期間における各リソースの空きを調べるユースケース
 pub mod check_resource_availability;

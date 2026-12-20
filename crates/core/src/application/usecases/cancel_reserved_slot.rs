@@ -5,9 +5,9 @@ use crate::domain::ports::repositories::{RepositoryError, ReservationRepository}
 use std::sync::Arc;
 use tracing::info;
 
-/// 予約枠を取り消すユースケース
+/// 予約枠をキャンセルするユースケース
 ///
-/// 単発予約の予約枠を取り消すと、その単発予約も無くなる。
+/// 単発予約の予約枠をキャンセルすると、その単発予約も無くなる。
 pub struct CancelReservedSlotUseCase<R: ReservationRepository> {
     repository: Arc<R>,
 }
@@ -21,19 +21,19 @@ impl<R: ReservationRepository> CancelReservedSlotUseCase<R> {
         Self { repository }
     }
 
-    /// 予約枠を取り消す
+    /// 予約枠をキャンセルする
     ///
     /// # Arguments
     /// * `id` - 予約枠ID
     /// * `requested_by` - 操作者のメールアドレス（予約者本人であること）
     ///
     /// # Returns
-    /// 取り消しによって起きた出来事（単発予約の予約枠なら、その予約の取り消し）
+    /// キャンセルによって起きた出来事（単発予約の予約枠なら、その予約のキャンセル）
     ///
     /// # Errors
     /// - 指定されたIDの予約枠が見つからない場合
     /// - 操作者が予約者でない場合
-    /// - 読んだあとに予約が変更または取り消されていた場合（`RepositoryError::Conflict`）
+    /// - 読んだあとに予約が変更またはキャンセルされていた場合（`RepositoryError::Conflict`）
     /// - リポジトリエラー
     pub async fn execute(
         &self,
@@ -131,7 +131,7 @@ mod tests {
         );
         assert!(
             repository.find_slot(slot.id()).await.unwrap().is_some(),
-            "断った取り消しで予約枠を消してはいけない"
+            "断ったキャンセルで予約枠を消してはいけない"
         );
     }
 
@@ -184,7 +184,7 @@ mod tests {
                 error,
                 ApplicationError::Repository(RepositoryError::Conflict)
             ),
-            "読んだあとに変わった予約は取り消さない: {error:?}"
+            "読んだあとに変わった予約はキャンセルしない: {error:?}"
         );
         assert!(stored.find_slot(slot.id()).await.unwrap().is_some());
     }
