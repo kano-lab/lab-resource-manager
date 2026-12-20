@@ -474,6 +474,71 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn booking_the_middle_keeps_both_ends_of_a_yieldable_reservation() {
+            let repository = Arc::new(InMemoryReservationRepository::new());
+            let notifier = Arc::new(RecordingYieldNotifier::default());
+            let usecase = usecase(&repository).with_yield_notifier(notifier.clone());
+            let start = Utc::now() + Duration::hours(1);
+            let hour = |h: i64| start + Duration::hours(h);
+            usecase
+                .execute_with_terms(
+                    email("first@example.com"),
+                    TimePeriod::new(hour(0), hour(10)).unwrap(),
+                    &gpu(),
+                    Some("学習".to_string()),
+                    ReservationTerms::new(None, Sharing::Yieldable),
+                )
+                .await
+                .unwrap();
+
+            usecase
+                .execute(
+                    email("second@example.com"),
+                    TimePeriod::new(hour(3), hour(6)).unwrap(),
+                    &gpu(),
+                    None,
+                )
+                .await
+                .unwrap();
+
+            let mut kept: Vec<(String, TimePeriod)> = repository
+                .find_slots_overlapping(&TimePeriod::new(hour(0), hour(10)).unwrap())
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|slot| {
+                    (
+                        slot.holder_email().as_str().to_string(),
+                        slot.time_period().clone(),
+                    )
+                })
+                .collect();
+            kept.sort_by_key(|(_, period)| period.start());
+            assert_eq!(
+                kept,
+                vec![
+                    (
+                        "first@example.com".to_string(),
+                        TimePeriod::new(hour(0), hour(3)).unwrap()
+                    ),
+                    (
+                        "second@example.com".to_string(),
+                        TimePeriod::new(hour(3), hour(6)).unwrap()
+                    ),
+                    (
+                        "first@example.com".to_string(),
+                        TimePeriod::new(hour(6), hour(10)).unwrap()
+                    ),
+                ]
+            );
+            let notices = notifier.notices.lock().unwrap();
+            assert_eq!(
+                notices[0].yielded.split_off(),
+                Some(&TimePeriod::new(hour(6), hour(10)).unwrap())
+            );
+        }
+
+        #[tokio::test]
         async fn without_a_notifier_the_time_is_still_taken() {
             let repository = Arc::new(InMemoryReservationRepository::new());
             let usecase = usecase(&repository);
