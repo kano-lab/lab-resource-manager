@@ -1,6 +1,6 @@
 [package]
 name = "lab-resource-manager"
-version = "3.3.0"
+version = "3.4.0"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "../../README.md"
 rust-version.workspace = true
 
 [dependencies]
-lab-resource-manager-core = { path = "../core", version = "0.2.0" }
+lab-resource-manager-core = { path = "../core", version = "0.2.1" }
 async-trait.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true

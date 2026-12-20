@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.4.0](https://github.com/kano-lab/lab-resource-manager/compare/v3.3.0...v3.4.0) - 2026-12-20
+
+### Added
+
+- let MCP clients find reservation candidates like the Slack screen ([#275](https://github.com/kano-lab/lab-resource-manager/pull/275))
+- rebuild the reservation screens after the second review ([#274](https://github.com/kano-lab/lab-resource-manager/pull/274))
+- give rooms a capacity and find rooms for a number of people ([#272](https://github.com/kano-lab/lab-resource-manager/pull/272))
+- keep both parts when a yieldable reservation is overlapped in the middle ([#271](https://github.com/kano-lab/lab-resource-manager/pull/271))
+- prefer NVLink by default and say who yields what ([#270](https://github.com/kano-lab/lab-resource-manager/pull/270))
+
+### Other
+
+- check every reservation screen against Block Kit limits ([#276](https://github.com/kano-lab/lab-resource-manager/pull/276))
+
 ## [3.3.0](https://github.com/kano-lab/lab-resource-manager/compare/v3.2.1...v3.3.0) - 2026-12-20
 
 ### Added
