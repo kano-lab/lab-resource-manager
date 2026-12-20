@@ -37,6 +37,9 @@ pub mod defaults {
     /// 予約更新時のデフォルトテンプレート
     pub const UPDATED: &str =
         "🔄 予約更新\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
+    /// 単発予約を今で終了したときのデフォルトテンプレート（`{time}`は終了後の期間）
+    pub const ENDED_EARLY: &str =
+        "⏹️ 予約を今で終了\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 予約取り消し時のデフォルトテンプレート
     pub const CANCELLED: &str =
         "🗑️ 予約取り消し\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
@@ -50,6 +53,8 @@ pub mod defaults {
     pub const RECURRING_CANCELLED: &str = "🗑️ 定期予約取り消し\n👤 {user}\n\n🗓️ 繰り返し\n{recurrence}\n\n📅 時間帯（初回）\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 定期予約の予約枠が1つだけ変更されたときのデフォルトテンプレート
     pub const SLOT_UPDATED: &str = "🔄 定期予約の予約枠を変更\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
+    /// 定期予約の予約枠を1つ今で終了したときのデフォルトテンプレート
+    pub const SLOT_ENDED_EARLY: &str = "⏹️ 定期予約の予約枠を今で終了\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 定期予約の予約枠が1つだけ取り消されたときのデフォルトテンプレート
     pub const SLOT_CANCELLED: &str = "🗑️ 定期予約の予約枠を取り消し\n👤 {user}\n\n📅 期間\n{time}\n\n{resource_label}\n{resource}{notes}";
     /// 複数競合時の各項目テンプレート（見出しなし）
@@ -58,8 +63,8 @@ pub mod defaults {
 
 /// 出来事の種類に応じたテンプレートでメッセージをレンダリング
 ///
-/// 単発予約の今で終了は、予約枠の時間が変わったこととして`updated`のテンプレートで、
-/// 定期予約の予約枠1つの今で終了は`slot_updated`のテンプレートで伝える。
+/// 今で終了は、変更とは別の見出し（`ended_early`・`slot_ended_early`）で伝える。
+/// 「予約更新」と出ると、読み手には予約が延びたのか縮んだのか分からない。
 pub fn render_event(
     renderer: &TemplateRenderer<'_>,
     event: &ReservationEvent,
@@ -77,8 +82,11 @@ pub fn render_event(
         {
             renderer.render_recurring_updated(reservation, user_display)
         }
-        ReservationEvent::Changed(reservation) | ReservationEvent::EndedEarly(reservation) => {
+        ReservationEvent::Changed(reservation) => {
             renderer.render_updated(reservation, user_display)
+        }
+        ReservationEvent::EndedEarly(reservation) => {
+            renderer.render_ended_early(reservation, user_display)
         }
         ReservationEvent::Cancelled(reservation) if reservation.is_recurring() => {
             renderer.render_recurring_cancelled(reservation, user_display)
@@ -86,9 +94,11 @@ pub fn render_event(
         ReservationEvent::Cancelled(reservation) => {
             renderer.render_cancelled(reservation, user_display)
         }
-        ReservationEvent::SlotChanged { reservation, slot }
-        | ReservationEvent::SlotEndedEarly { reservation, slot } => {
+        ReservationEvent::SlotChanged { reservation, slot } => {
             renderer.render_slot_updated(reservation, slot, user_display)
+        }
+        ReservationEvent::SlotEndedEarly { reservation, slot } => {
+            renderer.render_slot_ended_early(reservation, slot, user_display)
         }
         ReservationEvent::SlotCancelled { reservation, slot } => {
             renderer.render_slot_cancelled(reservation, slot, user_display)
@@ -137,6 +147,17 @@ impl<'a> TemplateRenderer<'a> {
         self.render_one_time(template, reservation, user_display)
     }
 
+    /// 単発予約の今で終了のメッセージをレンダリング
+    pub fn render_ended_early(&self, reservation: &Reservation, user_display: &str) -> String {
+        let template = self
+            .templates
+            .ended_early
+            .as_deref()
+            .or(self.templates.updated.as_deref())
+            .unwrap_or(defaults::ENDED_EARLY);
+        self.render_one_time(template, reservation, user_display)
+    }
+
     /// 単発予約の取り消しメッセージをレンダリング
     pub fn render_cancelled(&self, reservation: &Reservation, user_display: &str) -> String {
         let template = self
@@ -179,6 +200,22 @@ impl<'a> TemplateRenderer<'a> {
             .slot_updated
             .as_deref()
             .unwrap_or(defaults::SLOT_UPDATED);
+        self.render_slot(template, reservation, slot, user_display)
+    }
+
+    /// 定期予約の予約枠1つの今で終了のメッセージをレンダリング
+    pub fn render_slot_ended_early(
+        &self,
+        reservation: &Reservation,
+        slot: &ReservedSlot,
+        user_display: &str,
+    ) -> String {
+        let template = self
+            .templates
+            .slot_ended_early
+            .as_deref()
+            .or(self.templates.slot_updated.as_deref())
+            .unwrap_or(defaults::SLOT_ENDED_EARLY);
         self.render_slot(template, reservation, slot, user_display)
     }
 
@@ -512,6 +549,49 @@ mod tests {
         assert!(result.contains("使います"));
         // notes not in template, so not included
         assert!(!result.contains("備考"));
+    }
+
+    #[test]
+    fn ending_early_has_its_own_heading() {
+        let templates = TemplateConfig::default();
+        let format = FormatConfig::default();
+        let renderer = TemplateRenderer::new(&templates, &format, Some("Asia/Tokyo"));
+        let reservation = reservation_of(&create_test_slot());
+
+        let ended = renderer.render_ended_early(&reservation, "<@U1>");
+
+        assert!(ended.contains("⏹️ 予約を今で終了"), "{ended}");
+        assert!(!ended.contains("予約更新"), "{ended}");
+    }
+
+    #[test]
+    fn a_customized_update_template_keeps_covering_early_ends() {
+        let templates = TemplateConfig {
+            updated: Some("変更: {resource}".to_string()),
+            ..Default::default()
+        };
+        let format = FormatConfig::default();
+        let renderer = TemplateRenderer::new(&templates, &format, Some("Asia/Tokyo"));
+        let reservation = reservation_of(&create_test_slot());
+
+        assert!(
+            renderer
+                .render_ended_early(&reservation, "<@U1>")
+                .starts_with("変更: "),
+            "updatedを設定している環境では、今で終了の見え方を変えない"
+        );
+
+        let templates = TemplateConfig {
+            updated: Some("変更: {resource}".to_string()),
+            ended_early: Some("終了: {resource}".to_string()),
+            ..Default::default()
+        };
+        let renderer = TemplateRenderer::new(&templates, &format, Some("Asia/Tokyo"));
+        assert!(
+            renderer
+                .render_ended_early(&reservation, "<@U1>")
+                .starts_with("終了: ")
+        );
     }
 
     #[test]

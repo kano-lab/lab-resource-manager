@@ -154,11 +154,13 @@ timezone = "Asia/Tokyo"
 [servers.notifications.templates]
 created = "{user} is using {resource} at {time}"
 updated = "{user} changed reservation: {resource} {time}"
+ended_early = "{user} ended a reservation early: {resource} {time}"
 cancelled = "{user} cancelled reservation: {resource}"
 recurring_created = "{user} set up a recurring reservation: {resource} {recurrence} {time}"
 recurring_updated = "{user} changed a recurring reservation: {resource} {recurrence}"
 recurring_cancelled = "{user} cancelled a recurring reservation: {resource} {recurrence}"
 slot_updated = "{user} changed one slot of a recurring reservation: {resource} {time}"
+slot_ended_early = "{user} ended one slot of a recurring reservation early: {resource} {time}"
 slot_cancelled = "{user} cancelled one slot of a recurring reservation: {resource} {time}"
 conflict = "{user} already reserved {resource} at {time}"
 conflict_item = "👤 {user}\n📅 {time}\n{resource_label}\n{resource}{notes}"
@@ -175,9 +177,11 @@ used:
 
 | Template | Used when |
 | --- | --- |
-| `created`/`updated`/`cancelled` | A one-time reservation is created, changed (including ended early), or cancelled |
+| `created`/`updated`/`cancelled` | A one-time reservation is created, changed, or cancelled |
+| `ended_early` | A one-time reservation is ended early. If unset, `updated` is used when it is set, otherwise the default |
 | `recurring_created`/`recurring_updated`/`recurring_cancelled` | A recurring reservation is created, changed across several reserved slots, or cancelled |
-| `slot_updated`/`slot_cancelled` | One reserved slot of a recurring reservation is changed (including ended early) or cancelled |
+| `slot_updated`/`slot_cancelled` | One reserved slot of a recurring reservation is changed or cancelled |
+| `slot_ended_early` | One reserved slot of a recurring reservation is ended early. If unset, `slot_updated` is used when it is set, otherwise the default |
 
 A recurring reservation is announced in a single message, not once per
 reserved slot. The recurring templates can also use `{recurrence}` (the

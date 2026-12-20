@@ -16,9 +16,7 @@ use slack_morphism::prelude::*;
 use std::sync::Arc;
 use tracing::warn;
 
-use crate::infrastructure::slack_button_actions::{
-    ACTION_IDLE_CANCEL, ACTION_IDLE_END_EARLY, ACTION_IDLE_KEEP,
-};
+use crate::infrastructure::slack_button_actions::{ACTION_IDLE_END_EARLY, ACTION_IDLE_KEEP};
 
 /// Slack DM経由で未使用の予約を予約者へ知らせる実装
 pub struct SlackIdleReservedSlotNotifier {
@@ -151,13 +149,8 @@ fn format_memory(used_memory_mib: u64) -> String {
 /// 未使用の予約を知らせるDMのBlock Kitメッセージを構築する（純粋関数、ユニットテスト対象）
 fn build_idle_blocks(slot: &ReservedSlotView, text: &str) -> Vec<SlackBlock> {
     let slot_id = slot.id().as_str();
-    // 定期予約の予約枠を取り消しても、定期予約と他の予約枠は残る。ボタンの文言で
-    // 定期予約ごと消えるように読めないよう、取り消す範囲を言い分ける
-    let cancel_label = if slot.belongs_to_recurring_reservation() {
-        "❌ この予約枠だけ取り消す"
-    } else {
-        "❌ 予約を取り消す"
-    };
+    // 取り消しのボタンは置かない。このDMは予約の途中で届くので、残りを手放すなら
+    // 今で終了で足りる。取り消すと、それまで使った分の記録まで消えてしまう
 
     let blocks_json = serde_json::json!([
         {
@@ -188,16 +181,6 @@ fn build_idle_blocks(slot: &ReservedSlotView, text: &str) -> Vec<SlackBlock> {
                     },
                     "action_id": ACTION_IDLE_KEEP,
                     "value": slot_id
-                },
-                {
-                    "type": "button",
-                    "text": {
-                        "type": "plain_text",
-                        "text": cancel_label
-                    },
-                    "style": "danger",
-                    "action_id": ACTION_IDLE_CANCEL,
-                    "value": slot_id
                 }
             ]
         }
@@ -216,35 +199,6 @@ mod tests {
     use crate::domain::common::EmailAddress;
     use crate::domain::common::TimePeriod;
     use chrono::Duration;
-
-    fn cancel_label(slot: &ReservedSlotView) -> String {
-        let json = serde_json::to_value(build_idle_blocks(slot, "test message")).unwrap();
-        json[1]["elements"][2]["text"]["text"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    }
-
-    #[test]
-    fn cancelling_a_slot_of_a_recurring_reservation_says_only_that_slot_goes() {
-        use crate::domain::aggregates::reservation::ReservedSlotId;
-        let one_time = sample_slot();
-        let recurring = ReservedSlotView::reconstruct(
-            ReservedSlotId::from_string("weekly_20261123T010000Z".to_string()),
-            one_time.holder_email().clone(),
-            one_time.time_period().clone(),
-            one_time.resources().to_vec(),
-            None,
-        )
-        .unwrap();
-
-        assert_eq!(cancel_label(&one_time), "❌ 予約を取り消す");
-        assert_eq!(
-            cancel_label(&recurring),
-            "❌ この予約枠だけ取り消す",
-            "定期予約ごと消えるように読めてはいけない"
-        );
-    }
 
     fn sample_slot() -> ReservedSlotView {
         let start = Utc::now() - Duration::hours(2);
@@ -320,7 +274,11 @@ mod tests {
         let json = serde_json::to_value(&blocks).unwrap();
         let elements = json[1]["elements"].as_array().unwrap();
 
-        assert_eq!(elements.len(), 3, "終了・継続・取り消しの3択: {json}");
+        assert_eq!(
+            elements.len(),
+            2,
+            "終了・継続の2択（取り消しは置かない）: {json}"
+        );
         for element in elements {
             assert_eq!(
                 element["value"].as_str(),

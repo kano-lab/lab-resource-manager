@@ -21,6 +21,8 @@ pub const ACTION_IDLE_END_EARLY: &str = "idle_release_reservation";
 /// 使われていない予約枠をこれから使うと答えるボタンのアクション
 pub const ACTION_IDLE_KEEP: &str = "idle_keep_reservation";
 /// 使われていない予約枠を取り消すボタンのアクション
+///
+/// 今のDMにはこのボタンを置かない。送り済みのDMに残るボタンのために受け付けだけ残す。
 pub const ACTION_IDLE_CANCEL: &str = "idle_cancel_reservation";
 
 // 事後予約提案DM
