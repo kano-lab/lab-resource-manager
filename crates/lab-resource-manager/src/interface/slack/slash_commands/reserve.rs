@@ -37,7 +37,7 @@ where
             "the user has no identity link; opening the email registration modal"
         );
 
-        let modal = registration::create();
+        let modal = registration::create_then_reserve();
         modals::open(slack_client, bot_token, trigger_id, modal).await?;
 
         debug!("email registration modal opened");

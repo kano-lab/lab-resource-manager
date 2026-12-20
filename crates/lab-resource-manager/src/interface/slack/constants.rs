@@ -25,6 +25,8 @@ pub const ACTION_RESERVE_NOTES: &str = "reserve_notes";
 // モーダルコールバックID
 /// メールアドレス登録モーダルのコールバックID
 pub const CALLBACK_REGISTER_EMAIL: &str = "register_email";
+/// 登録フォームの`private_metadata`: 登録が済んだら予約フォームに進む（`/reserve`から開いたとき）
+pub const REGISTRATION_THEN_RESERVE: &str = "then:reserve";
 /// ユーザーリンクモーダルのコールバックID
 pub const CALLBACK_LINK_USER: &str = "link_user";
 /// 新規予約送信モーダルのコールバックID

@@ -5,10 +5,12 @@
 use crate::application::idle_notice_log::IdleNoticeLog;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::infrastructure::config::ResourceConfig;
+use crate::interface::slack::constants::REGISTRATION_THEN_RESERVE;
 use crate::interface::slack::dependencies::{SlackRepositories, SlackUseCases};
 use crate::interface::slack::latency::{self, InteractionLatency};
-use crate::interface::slack::utility::user_feedback;
+use crate::interface::slack::utility::{extract_form_data, user_feedback};
 use crate::interface::slack::view_submissions::form_errors;
+use crate::interface::slack::views::modals::registration;
 use chrono::{DateTime, Utc};
 use slack_morphism::prelude::*;
 use std::collections::HashMap;
@@ -190,6 +192,15 @@ where
             ));
         }
 
+        // 登録の後に予約へ進むときは、登録が終わるまで「登録しています」を見せておく。
+        // 終わったら、裏の処理が同じモーダルを予約フォームに差し替える
+        let then_reserve = matches!(
+            &event,
+            SlackInteractionEvent::ViewSubmission(view_submission)
+                if extract_form_data::get_private_metadata(view_submission).as_deref()
+                    == Some(REGISTRATION_THEN_RESERVE)
+        );
+
         let app = state
             .read()
             .await
@@ -275,6 +286,13 @@ where
             }
         });
 
+        if then_reserve {
+            return Ok(SlackInteractionResponse::ViewSubmission(
+                SlackViewSubmissionResponse::Update(SlackViewSubmissionUpdateResponse::new(
+                    registration::registering(),
+                )),
+            ));
+        }
         Ok(SlackInteractionResponse::Empty)
     }
 

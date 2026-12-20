@@ -4,9 +4,11 @@ use crate::domain::aggregates::identity_link::value_objects::ExternalSystem;
 use crate::domain::common::EmailAddress;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
-use crate::interface::slack::constants::ACTION_EMAIL_INPUT;
+use crate::interface::slack::constants::{ACTION_EMAIL_INPUT, REGISTRATION_THEN_RESERVE};
+use crate::interface::slack::slack_client::modals;
 use crate::interface::slack::utility::extract_form_data;
 use crate::interface::slack::utility::user_feedback;
+use crate::interface::slack::views::modals::{registration, reserve};
 use slack_morphism::prelude::*;
 use tracing::{debug, error, info};
 
@@ -38,6 +40,31 @@ where
             .map_err(|e| e.into()),
         Err(e) => Err(Box::new(e.clone()) as Box<dyn std::error::Error + Send + Sync>),
     };
+
+    let then_reserve = extract_form_data::get_private_metadata(view_submission).as_deref()
+        == Some(REGISTRATION_THEN_RESERVE);
+    if then_reserve {
+        let view_id = &view_submission.view.state_params.id;
+        let next = match &registration_result {
+            Ok(_) => {
+                info!("email address registered; continuing to the reservation form");
+                let config = app.resource_config();
+                reserve::create_reserve_modal(
+                    config,
+                    &reserve::ReserveModalParams {
+                        selected_server: config.servers.first().map(|s| s.name.as_str()),
+                        ..Default::default()
+                    },
+                )
+            }
+            Err(e) => {
+                error!(error = %e, "registering the calendar access failed");
+                registration::failed(&e.to_string())
+            }
+        };
+        modals::update(app.slack_client(), app.bot_token(), view_id, next).await?;
+        return Ok(None);
+    }
 
     // エフェメラルメッセージで結果を送信
     let message_text = match registration_result {
