@@ -12,7 +12,7 @@
 use crate::application::usecases::{
     AcceptReservationProposalUseCase, CancelReservedSlotUseCase, CheckResourceAvailabilityUseCase,
     CreateReservationUseCase, DescribeMonitoringUseCase, EndReservedSlotEarlyUseCase,
-    GrantUserResourceAccessUseCase, UpdateReservedSlotUseCase,
+    GetReservedSlotUseCase, GrantUserResourceAccessUseCase, UpdateReservedSlotUseCase,
 };
 use crate::domain::ports::repositories::{
     IdentityLinkRepository, McpTokenRepository, ReservationRepository, ReservedSlotQuery,
@@ -30,6 +30,8 @@ where
     pub create_reservation: Arc<CreateReservationUseCase<R>>,
     /// 事後予約の提案を受諾する
     pub accept_reservation_proposal: Arc<AcceptReservationProposalUseCase<R>>,
+    /// 予約枠を読む（変更用のフォームに今の内容を入れるため）
+    pub get_reserved_slot: Arc<GetReservedSlotUseCase<R>>,
     /// 予約を更新する
     pub update_reserved_slot: Arc<UpdateReservedSlotUseCase<R>>,
     /// 予約を取り消す

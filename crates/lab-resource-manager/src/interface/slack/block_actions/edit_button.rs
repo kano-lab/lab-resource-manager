@@ -1,15 +1,22 @@
 //! 予約編集ボタンハンドラ
 
-use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
+use crate::application::error::ApplicationError;
+use crate::domain::aggregates::reservation::value_objects::ReservedSlotId;
+use crate::domain::ports::repositories::{
+    RepositoryError, ReservationRepository, ReservedSlotQuery,
+};
 use crate::interface::slack::app::SlackApp;
-use crate::interface::slack::constants::CALLBACK_RESERVE_UPDATE;
 use crate::interface::slack::slack_client::modals;
-use crate::interface::slack::utility::user_resolver;
+use crate::interface::slack::utility::{reservation_summary, user_feedback, user_resolver};
 use crate::interface::slack::views::modals::{registration, reserve};
 use slack_morphism::prelude::*;
 use tracing::error;
 
 /// 予約編集ボタンのクリックを処理
+///
+/// 予約枠を先に読み、今の期間と備考を入れた変更用のフォームを開く。予約枠がもう無い、
+/// または押した人の予約枠でないときは、フォームを開かずにそう伝える
+/// （入力し終えてから断られることがないように）。
 pub async fn handle<R>(
     app: &SlackApp<R>,
     block_actions: &SlackInteractionBlockActionsEvent,
@@ -19,7 +26,7 @@ where
     R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
 {
     let Some(slot_id_str) = &action.value else {
-        error!("cancel button carried no reserved slot id");
+        error!("edit button carried no reserved slot id");
         return Ok(());
     };
 
@@ -28,51 +35,47 @@ where
         return Ok(());
     };
 
-    // 依存性を取得
     let slack_client = app.slack_client();
     let bot_token = app.bot_token();
     let identity_repo = &app.repositories().identity_link;
-    let config = app.resource_config();
-
     let trigger_id = &block_actions.trigger_id;
 
-    // ユーザーがリンクされているかチェック
-    let is_linked = user_resolver::is_user_linked(&user.id, identity_repo).await;
-
-    if !is_linked {
-        // 未リンク: メールアドレス登録モーダルを表示
-        let modal = registration::create();
-        modals::open(slack_client, bot_token, trigger_id, modal).await?;
-
-        return Ok(());
-    }
-
-    // リンク済み: 更新モーダルを開く（slot_idをprivate_metadataに設定）
-    // channel_idを取得してuser_channel_mapに登録（エフェメラルメッセージ送信用）
+    // 結果を本人に返す先として、ボタンが押されたチャンネルを覚えておく
     if let SlackInteractionActionContainer::Message(msg) = &block_actions.container
         && let Some(channel_id) = &msg.channel_id
     {
         app.user_channel_map()
             .write()
-            .unwrap()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .insert(user.id.clone(), channel_id.clone());
     }
 
-    // 予約モーダルを作成（更新用のパラメータを渡す）
-    let initial_server = config.servers.first().map(|s| s.name.as_str());
-    let modal_view = reserve::create_reserve_modal(
-        config,
-        &reserve::ReserveModalParams {
-            selected_server: initial_server,
-            slot_id: Some(slot_id_str),
-            callback_id: Some(CALLBACK_RESERVE_UPDATE),
-            title: Some("予約更新"),
-            submit_text: Some("更新"),
-            ..Default::default()
-        },
-    );
+    let Ok(email) = user_resolver::resolve_user_email(&user.id, identity_repo).await else {
+        // 未登録: メールアドレス登録モーダルを表示
+        modals::open(slack_client, bot_token, trigger_id, registration::create()).await?;
+        return Ok(());
+    };
 
-    modals::open(slack_client, bot_token, trigger_id, modal_view).await?;
+    let slot_id = ReservedSlotId::from_string(slot_id_str.clone());
+    let slot = match app.usecases().get_reserved_slot.execute(&slot_id).await {
+        Ok(slot) => slot,
+        Err(ApplicationError::Repository(RepositoryError::NotFound)) => {
+            let text = "ℹ️ この予約枠はもうありません。取り消された可能性があります。";
+            user_feedback::tell(app, &user.id, text.to_string()).await;
+            return Ok(());
+        }
+        Err(e) => return Err(e.into()),
+    };
+
+    if slot.holder_email().as_str() != email {
+        let text = "❌ 自分の予約枠だけを変更できます。";
+        user_feedback::tell(app, &user.id, text.to_string()).await;
+        return Ok(());
+    }
+
+    let summary = reservation_summary::build(&slot, app.resource_config());
+    let modal = reserve::create_update_modal(&slot, &summary);
+    modals::open(slack_client, bot_token, trigger_id, modal).await?;
 
     Ok(())
 }

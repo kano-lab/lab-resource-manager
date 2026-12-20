@@ -48,8 +48,11 @@ where
     let end_datetime = parse_datetime(&end_date, &end_time)?;
     let time_period = TimePeriod::new(start_datetime, end_datetime)?;
 
-    // 備考を取得（オプション）
-    let notes = extract_form_data::get_plain_text_input(view_submission, ACTION_RESERVE_NOTES);
+    // 備考は今の内容を入れて開くので、送られてきた内容がそのまま新しい備考になる（空なら消す）
+    let notes = Some(
+        extract_form_data::get_plain_text_input(view_submission, ACTION_RESERVE_NOTES)
+            .unwrap_or_default(),
+    );
 
     // ユーザーのメールアドレスを取得
     let identity_link = app

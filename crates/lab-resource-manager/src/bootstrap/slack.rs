@@ -1,6 +1,7 @@
 //! Slackへの接続とSlackボットの組み立て
 
 use super::services::{Repository, Services};
+use crate::application::usecases::GetReservedSlotUseCase;
 use crate::infrastructure::config::SlackTokens;
 use crate::interface::slack::{SlackApp, SlackRepositories, SlackUseCases};
 use slack_morphism::prelude::*;
@@ -45,6 +46,9 @@ pub(super) fn build_bot(services: &Services, slack: SlackConnection) -> Arc<Slac
             grant_access: services.grant_access.clone(),
             create_reservation: reservations.create.clone(),
             accept_reservation_proposal: reservations.accept_proposal.clone(),
+            get_reserved_slot: Arc::new(GetReservedSlotUseCase::new(
+                services.reservation_repo.clone(),
+            )),
             update_reserved_slot: reservations.update_slot.clone(),
             cancel_reserved_slot: reservations.cancel_slot.clone(),
             end_reserved_slot_early: reservations.end_slot_early.clone(),
