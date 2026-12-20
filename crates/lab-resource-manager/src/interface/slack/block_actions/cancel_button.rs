@@ -58,6 +58,15 @@ where
         .execute(&slot_id, &EmailAddress::new(holder_email.clone())?)
         .await;
 
+    if result.is_ok() {
+        settle_notification(
+            app,
+            block_actions,
+            &format!("🗑️ <@{}> が取り消しました", user.id),
+        )
+        .await;
+    }
+
     // ユーザーにフィードバックメッセージを送信
     if let Some(ch_id) = channel_id {
         let message_text = match &result {
@@ -89,4 +98,31 @@ where
     // エラーの場合もOkを返す（ユーザーには既にメッセージを送信済み）
     // これにより、Slackに「エラーが発生しました」というデフォルトメッセージが表示されない
     Ok(())
+}
+
+/// 押された通知を、起きたことを書き添えてボタンのない形に書き換える
+///
+/// 書き換えられなくても予約の操作は済んでいるので、ログに残して続ける。
+pub(super) async fn settle_notification<R>(
+    app: &SlackApp<R>,
+    block_actions: &SlackInteractionBlockActionsEvent,
+    status: &str,
+) where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let (Some((channel, ts)), Some(original)) = (
+        interaction_reply::message_ref(block_actions),
+        interaction_reply::original_text(block_actions),
+    ) else {
+        return;
+    };
+    let request = SlackApiChatUpdateRequest::new(
+        channel,
+        interaction_reply::settled_notification(&original, status),
+        ts,
+    );
+    let session = app.slack_client().open_session(app.bot_token());
+    if let Err(e) = session.chat_update(&request).await {
+        error!(error = %e, "settling the reservation notification failed");
+    }
 }

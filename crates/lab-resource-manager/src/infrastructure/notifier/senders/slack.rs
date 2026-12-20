@@ -168,7 +168,15 @@ impl SlackSender {
                             },
                             "style": "danger",
                             "action_id": ACTION_CANCEL_RESERVED_SLOT,
-                            "value": slot_id
+                            "value": slot_id,
+                            // 押し間違いで予約が消えないよう、取り消す前に確かめる
+                            "confirm": {
+                                "title": { "type": "plain_text", "text": "予約を取り消しますか？" },
+                                "text": { "type": "mrkdwn", "text": "取り消した予約は元に戻せません。" },
+                                "confirm": { "type": "plain_text", "text": "取り消す" },
+                                "deny": { "type": "plain_text", "text": "やめる" },
+                                "style": "danger"
+                            }
                         }
                     ]
                 }

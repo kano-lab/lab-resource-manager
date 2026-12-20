@@ -72,6 +72,15 @@ where
         }
     };
 
+    if outcome.is_ok() {
+        super::cancel_button::settle_notification(
+            app,
+            block_actions,
+            &format!("⏹️ <@{}> が今で終了しました", user.id),
+        )
+        .await;
+    }
+
     let ephemeral_req = SlackApiChatPostEphemeralRequest::new(
         channel_id,
         user.id.clone(),

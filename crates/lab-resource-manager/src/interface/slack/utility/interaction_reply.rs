@@ -47,9 +47,42 @@ pub fn settled_message(feedback: String) -> SlackMessageContent {
         .with_blocks(slack_blocks![some_into(block)])
 }
 
+/// ボタンを押されたメッセージの元の本文（取れなければ`None`）
+pub fn original_text(block_actions: &SlackInteractionBlockActionsEvent) -> Option<String> {
+    block_actions
+        .message
+        .as_ref()
+        .and_then(|message| message.content.text.clone())
+        .filter(|text| !text.is_empty())
+}
+
+/// 予約の通知を、起きたことを書き添えてボタンのない形にする
+///
+/// チャンネルの通知はほかの人も見ているので、結果だけに置き換えず、元の本文の下に
+/// 何が起きたかを1行足す。ボタンは消す（もう押しても意味がない）。
+pub fn settled_notification(original: &str, status: &str) -> SlackMessageContent {
+    let section = SlackSectionBlock::new().with_text(md!(original.to_string()));
+    let context = SlackContextBlock::new(vec![SlackContextBlockElement::MarkDown(
+        SlackBlockMarkDownText::new(status.to_string()),
+    )]);
+    SlackMessageContent::new()
+        .with_text(format!("{original}\n\n{status}"))
+        .with_blocks(slack_blocks![some_into(section), some_into(context)])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_settled_notification_keeps_the_original_and_adds_what_happened() {
+        let content = settled_notification("🔔 新規予約\n予約の中身", "🗑️ <@U1> が取り消しました");
+        let json = serde_json::to_string(&serde_json::to_value(&content).unwrap()).unwrap();
+
+        assert!(json.contains("予約の中身"), "{json}");
+        assert!(json.contains("が取り消しました"), "{json}");
+        assert!(!json.contains("\"actions\""), "ボタンが残っている: {json}");
+    }
 
     #[test]
     fn the_settled_message_carries_blocks_without_any_button() {
