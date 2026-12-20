@@ -5,11 +5,12 @@
 //! ツールの名前はユビキタス言語に従う。予約（単発予約・定期予約）は作成とキャンセルの単位、
 //! 予約枠は予約が実際に押さえている時間で、一覧・更新・今で終了は予約枠に対して行う。
 
+use super::find_dto::{CandidateDto, FindCandidatesParams, FindRequest};
 use crate::application::usecases::{
     CancelReservationUseCase, CancelReservedSlotUseCase, CheckResourceAvailabilityUseCase,
-    CreateReservationUseCase, EndReservedSlotEarlyUseCase, GetReservationUseCase,
-    GetReservedSlotUseCase, ListReservedSlotsHeldByUseCase, ListReservedSlotsUseCase,
-    ReservationTerms, UpdateReservedSlotUseCase,
+    CreateReservationUseCase, EndReservedSlotEarlyUseCase, FindCandidatesUseCase,
+    GetReservationUseCase, GetReservedSlotUseCase, ListReservedSlotsHeldByUseCase,
+    ListReservedSlotsUseCase, ReservationTerms, UpdateReservedSlotUseCase,
 };
 use crate::domain::aggregates::reservation::{ReservationEvent, ReservationId, ReservedSlotId};
 use crate::domain::common::EmailAddress;
@@ -52,6 +53,8 @@ pub struct McpUseCases<R: ReservationRepository + ReservedSlotQuery> {
     /// リソースの空きを調べる
     pub check_resource_availability:
         Arc<CheckResourceAvailabilityUseCase<dyn ReservedSlotQuery + Send + Sync>>,
+    /// 条件から予約の候補を探す
+    pub find_candidates: Arc<FindCandidatesUseCase<dyn ReservedSlotQuery + Send + Sync>>,
 }
 
 /// LRMの予約をMCPツールとして公開するサーバー
@@ -179,6 +182,36 @@ where
                     .collect();
                 Ok(success_json(&dtos))
             }
+            Err(e) => Ok(tool_error(e)),
+        }
+    }
+
+    #[tool(
+        description = "条件に合う予約の候補を探す（Slack の /reserve と同じ探し方）。GPU なら台数か VRAM の合計（vram_gb）、サーバー、NVLink（prefer: つながった組を先に選ぶ／require: つながった組だけ）で、部屋なら名前か利用人数（定員で絞る）で探す。length_minutes の長さだけ空いている、いちばん早い開始をサーバー（部屋）ごとに返す。譲渡可の予約と重なる候補には、誰のどの時間を譲ってもらうか（yields）が付く。avoid_yieldable で、そういう候補を除ける。予約するには、候補の name と device_numbers と時間を create_reservation に渡す"
+    )]
+    async fn find_candidates(
+        &self,
+        Parameters(params): Parameters<FindCandidatesParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let finder = &self.usecases.find_candidates;
+        let candidates = match params.request(chrono::Utc::now()) {
+            Err(message) => return Ok(tool_error(message)),
+            Ok(FindRequest::Gpus(requirement, filter, length, starts)) => {
+                finder
+                    .execute_with(&requirement, length, &starts, &filter)
+                    .await
+            }
+            Ok(FindRequest::Rooms(filter, length, starts)) => {
+                finder.execute_rooms_with(length, &starts, &filter).await
+            }
+        };
+        match candidates {
+            Ok(candidates) => Ok(success_json(
+                &candidates
+                    .iter()
+                    .map(CandidateDto::from)
+                    .collect::<Vec<_>>(),
+            )),
             Err(e) => Ok(tool_error(e)),
         }
     }

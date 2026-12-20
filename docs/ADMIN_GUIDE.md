@@ -555,6 +555,7 @@ person).
 | Tool | Description |
 | --- | --- |
 | `list_resources` | List the resources that can be reserved (GPU servers with their devices, rooms) |
+| `find_candidates` | Find the earliest start per server (or room) that fits a requirement: GPU count or total VRAM, server, NVLink (prefer / require), or a room by name or number of people; lists any yieldable reservations it would take time from |
 | `check_availability` | Check when each resource is free in a period (up to 60 days, filterable by server or room) |
 | `list_reserved_slots` | List every reserved slot overlapping the next 60 days (including running ones) |
 | `list_my_reserved_slots` | List the caller's reserved slots overlapping the next 60 days |

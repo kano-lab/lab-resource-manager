@@ -9,6 +9,7 @@
 
 pub mod auth;
 pub mod dto;
+pub mod find_dto;
 pub mod server;
 pub mod sharing_dto;
 
