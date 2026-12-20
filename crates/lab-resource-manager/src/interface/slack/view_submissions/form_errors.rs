@@ -5,6 +5,7 @@
 //! Slack への応答は3秒以内に返す必要があるため、ここでは外部に問い合わせず、
 //! 入力そのものだけを見る。
 
+use crate::domain::common::EmailAddress;
 use crate::interface::slack::constants::*;
 use crate::interface::slack::utility::datetime_parser::parse_datetime;
 use crate::interface::slack::utility::extract_form_data;
@@ -38,9 +39,27 @@ pub fn find(
                 ACTION_RESERVE_END_TIME,
             ),
         }),
+        CALLBACK_REGISTER_EMAIL => email_errors(
+            extract_form_data::get_plain_text_input(view_submission, ACTION_EMAIL_INPUT).as_deref(),
+        ),
         _ => HashMap::new(),
     };
     (!errors.is_empty()).then_some(errors)
+}
+
+/// メールアドレスの入力の誤り
+fn email_errors(input: Option<&str>) -> HashMap<String, String> {
+    let mut errors = HashMap::new();
+    let valid = input
+        .map(|email| EmailAddress::new(email.trim().to_string()).is_ok())
+        .unwrap_or(false);
+    if !valid {
+        errors.insert(
+            ACTION_EMAIL_INPUT.to_string(),
+            "メールアドレスの形で入力してください（例: name@example.com）".to_string(),
+        );
+    }
+    errors
 }
 
 /// 予約フォームの期間の入力
@@ -153,6 +172,13 @@ mod tests {
         });
         assert!(errors.contains_key(ACTION_RESERVE_START_DATE));
         assert!(errors.contains_key(ACTION_RESERVE_END_TIME));
+    }
+
+    #[test]
+    fn an_email_without_an_at_sign_is_pointed_out() {
+        assert!(email_errors(Some("name.example.com")).contains_key(ACTION_EMAIL_INPUT));
+        assert!(email_errors(None).contains_key(ACTION_EMAIL_INPUT));
+        assert!(email_errors(Some(" name@example.com ")).is_empty());
     }
 
     #[test]
