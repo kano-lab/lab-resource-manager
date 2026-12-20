@@ -104,8 +104,10 @@ fn repository_with_many_calendars() -> GoogleCalendarReservationRepository {
             devices: vec![DeviceConfig {
                 id: 0,
                 model: "A100 80GB PCIe".to_string(),
+                memory_gb: None,
             }],
             notifications: vec![],
+            nvlink: Vec::new(),
         })
         .collect();
     let calendars: HashMap<String, String> = (0..CALENDAR_COUNT)

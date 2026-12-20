@@ -184,8 +184,10 @@ mod tests {
                 devices: vec![DeviceConfig {
                     id: 0,
                     model: "A100 80GB PCIe".to_string(),
+                    memory_gb: None,
                 }],
                 notifications: server_notifications,
+                nvlink: Vec::new(),
             }],
             rooms: vec![RoomConfig {
                 name: "Meeting Room A".to_string(),

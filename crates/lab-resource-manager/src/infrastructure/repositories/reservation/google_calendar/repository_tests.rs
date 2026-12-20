@@ -504,13 +504,16 @@ fn test_config() -> ResourceConfig {
                 DeviceConfig {
                     id: 0,
                     model: "A100 80GB PCIe".to_string(),
+                    memory_gb: None,
                 },
                 DeviceConfig {
                     id: 1,
                     model: "A100 80GB PCIe".to_string(),
+                    memory_gb: None,
                 },
             ],
             notifications: vec![],
+            nvlink: Vec::new(),
         }],
         rooms: vec![],
     }

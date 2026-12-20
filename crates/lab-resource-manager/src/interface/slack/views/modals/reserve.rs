@@ -370,17 +370,21 @@ mod tests {
                         .map(|id| DeviceConfig {
                             id,
                             model: "A100 80GB PCIe".to_string(),
+                            memory_gb: None,
                         })
                         .collect(),
                     notifications: vec![],
+                    nvlink: Vec::new(),
                 },
                 ServerConfig {
                     name: "gpu-server-2".to_string(),
                     devices: vec![DeviceConfig {
                         id: 0,
                         model: "A100 80GB PCIe".to_string(),
+                        memory_gb: None,
                     }],
                     notifications: vec![],
+                    nvlink: Vec::new(),
                 },
             ],
             rooms: vec![],

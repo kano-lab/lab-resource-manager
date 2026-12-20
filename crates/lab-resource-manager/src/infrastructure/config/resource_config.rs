@@ -1,4 +1,6 @@
-use crate::domain::aggregates::reservation::value_objects::{Gpu, Resource, ResourceCatalog};
+use crate::domain::aggregates::reservation::value_objects::{
+    Gpu, GpuMemory, NvlinkGroup, Resource, ResourceCatalog, ResourceSelectionError,
+};
 use crate::infrastructure::config::notification_format::{
     FormatConfig, NotificationCustomization, TemplateConfig,
 };
@@ -86,6 +88,9 @@ pub struct ServerConfig {
     pub devices: Vec<DeviceConfig>,
     /// 通知設定のリスト
     pub notifications: Vec<NotificationConfig>,
+    /// NVLinkで互いにつながったデバイスの組（オプション）
+    #[serde(default)]
+    pub nvlink: Vec<NvlinkConfig>,
 }
 
 /// デバイス（GPU）の設定
@@ -95,6 +100,16 @@ pub struct DeviceConfig {
     pub id: u32,
     /// モデル名
     pub model: String,
+    /// メモリ量（GB、オプション）。メモリの合計で探すときに使う
+    #[serde(default)]
+    pub memory_gb: Option<u32>,
+}
+
+/// NVLinkで互いにつながったデバイスの組の設定
+#[derive(Debug, Deserialize, Clone)]
+pub struct NvlinkConfig {
+    /// 組に入るデバイスID（2つ以上）
+    pub devices: Vec<u32>,
 }
 
 /// 部屋の設定
@@ -134,8 +149,33 @@ impl ResourceConfig {
     }
 
     /// 予約できるリソースの一覧
-    pub fn catalog(&self) -> ResourceCatalog {
-        ResourceCatalog::new(self.all_resources())
+    ///
+    /// # Errors
+    /// メモリ量やNVLinkの組が、設定に無いデバイスを指している場合
+    pub fn catalog(&self) -> Result<ResourceCatalog, ResourceSelectionError> {
+        self.servers.iter().try_fold(
+            ResourceCatalog::new(self.all_resources()),
+            Self::add_capacity,
+        )
+    }
+
+    /// サーバーのデバイスのメモリ量とNVLinkの組を一覧に加える
+    fn add_capacity(
+        catalog: ResourceCatalog,
+        server: &ServerConfig,
+    ) -> Result<ResourceCatalog, ResourceSelectionError> {
+        let catalog = server.devices.iter().try_fold(catalog, |catalog, device| {
+            match device.memory_gb.and_then(GpuMemory::from_gb) {
+                Some(memory) => catalog.with_gpu_memory(&server.name, device.id, memory),
+                None => Ok(catalog),
+            }
+        })?;
+        server.nvlink.iter().try_fold(catalog, |catalog, link| {
+            match NvlinkGroup::new(server.name.clone(), link.devices.iter().copied()) {
+                Some(group) => catalog.with_nvlink_group(group),
+                None => Ok(catalog),
+            }
+        })
     }
 
     /// リソースに対する通知設定を取得
@@ -215,8 +255,38 @@ pub fn load_config(
         servers: root.servers,
         rooms: root.rooms,
     };
+    validate_capacity(&resource_config)?;
 
     Ok((resource_config, storage_config))
+}
+
+/// メモリ量とNVLinkの組の書き方を確かめる
+///
+/// 0GBのメモリ量や1台だけのNVLinkの組は、一覧を作るときには黙って無視される。
+/// 書き間違いに気づけるよう、起動の時点で断る。
+fn validate_capacity(config: &ResourceConfig) -> Result<(), Box<dyn std::error::Error>> {
+    for server in &config.servers {
+        if let Some(device) = server.devices.iter().find(|d| d.memory_gb == Some(0)) {
+            return Err(format!(
+                "resources.toml: サーバー {} のデバイス {} の memory_gb が0です",
+                server.name, device.id
+            )
+            .into());
+        }
+        if let Some(link) = server.nvlink.iter().find(|link| {
+            NvlinkGroup::new(server.name.clone(), link.devices.iter().copied()).is_none()
+        }) {
+            return Err(format!(
+                "resources.toml: サーバー {} の nvlink の組 {:?} は2台以上のデバイスを指す必要があります",
+                server.name, link.devices
+            )
+            .into());
+        }
+    }
+    config
+        .catalog()
+        .map(|_| ())
+        .map_err(|error| format!("resources.toml: {error}").into())
 }
 
 #[cfg(test)]
@@ -324,5 +394,69 @@ type = "google_calendar"
             "error should mention missing room: {}",
             err_msg
         );
+    }
+
+    const STORAGE: &str = r#"
+[storage]
+type = "google_calendar"
+
+[storage.calendars]
+"Thalys" = "xxx@group.calendar.google.com"
+"#;
+
+    fn load(servers: &str) -> Result<(ResourceConfig, StorageConfig), String> {
+        let path = create_temp_config(&format!("{servers}\n{STORAGE}"));
+        let result = load_config(&path).map_err(|error| error.to_string());
+        let _ = fs::remove_file(&path);
+        result
+    }
+
+    const THALYS: &str = r#"
+[[servers]]
+name = "Thalys"
+notifications = []
+
+[[servers.devices]]
+id = 0
+model = "A100"
+memory_gb = 80
+
+[[servers.devices]]
+id = 1
+model = "A100"
+memory_gb = 80
+
+[[servers.devices]]
+id = 2
+model = "A100"
+"#;
+
+    #[test]
+    fn memory_and_nvlink_groups_reach_the_catalog() {
+        let (config, _) =
+            load(&format!("{THALYS}\n[[servers.nvlink]]\ndevices = [0, 1]\n")).unwrap();
+        let catalog = config.catalog().unwrap();
+        let gpu = |id| Gpu::new("Thalys".to_string(), id, "A100".to_string());
+
+        assert_eq!(catalog.gpu_memory(&gpu(0)), GpuMemory::from_gb(80));
+        assert_eq!(catalog.gpu_memory(&gpu(2)), None);
+        assert!(catalog.are_nvlink_connected("Thalys", &[0, 1]));
+        assert!(!catalog.are_nvlink_connected("Thalys", &[1, 2]));
+    }
+
+    #[test]
+    fn an_nvlink_group_naming_an_unknown_device_stops_the_start() {
+        let error = load(&format!("{THALYS}\n[[servers.nvlink]]\ndevices = [0, 7]\n")).unwrap_err();
+
+        assert!(error.contains("デバイス 7"), "{error}");
+    }
+
+    #[test]
+    fn a_one_device_nvlink_group_or_zero_memory_stops_the_start() {
+        let single = load(&format!("{THALYS}\n[[servers.nvlink]]\ndevices = [0]\n")).unwrap_err();
+        assert!(single.contains("2台以上"), "{single}");
+
+        let zero = load(&THALYS.replacen("memory_gb = 80", "memory_gb = 0", 1)).unwrap_err();
+        assert!(zero.contains("memory_gb が0"), "{zero}");
     }
 }

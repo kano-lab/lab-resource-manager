@@ -9,6 +9,8 @@
 //! - **自己検証**: 生成時に不正な値を拒否し、常に有効な状態を保つ
 //! - **副作用なし**: メソッドは新しい値オブジェクトを返し、自身を変更しない
 
+/// GPUのメモリ量とNVLinkのつながり
+pub mod gpu_capacity;
 /// 予約と予約枠の識別子
 pub mod ids;
 /// 繰り返しの規則
@@ -18,6 +20,7 @@ pub mod resource;
 /// 予約できるリソースの一覧と、利用者の指定からの解決
 pub mod resource_catalog;
 
+pub use gpu_capacity::{GpuMemory, NvlinkGroup};
 pub use ids::{OccurrenceKey, ReservationId, ReservedSlotId, Version};
 pub use recurrence::{RecurrenceEnd, RecurrenceFrequency, RecurrenceRule, RecurrenceRuleError};
 pub use resource::{Gpu, Resource};
