@@ -16,9 +16,16 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub created: Option<String>,
 
-    /// 単発予約の変更時のテンプレート（今で終了を含む）
+    /// 単発予約の変更時のテンプレート
     #[serde(default)]
     pub updated: Option<String>,
+
+    /// 単発予約を今で終了したときのテンプレート
+    ///
+    /// 未設定なら、`updated`を設定していればそれを、していなければ既定のテンプレートを使う
+    /// （`updated`を設定している環境で、今で終了の見え方を変えないため）。
+    #[serde(default)]
+    pub ended_early: Option<String>,
 
     /// 単発予約の取り消し時のテンプレート
     ///
@@ -51,9 +58,15 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub recurring_cancelled: Option<String>,
 
-    /// 定期予約の予約枠が1つだけ変更されたときのテンプレート（今で終了を含む）
+    /// 定期予約の予約枠が1つだけ変更されたときのテンプレート
     #[serde(default)]
     pub slot_updated: Option<String>,
+
+    /// 定期予約の予約枠を1つ今で終了したときのテンプレート
+    ///
+    /// 未設定なら、`slot_updated`を設定していればそれを、していなければ既定のテンプレートを使う。
+    #[serde(default)]
+    pub slot_ended_early: Option<String>,
 
     /// 定期予約の予約枠が1つだけ取り消されたときのテンプレート
     #[serde(default)]

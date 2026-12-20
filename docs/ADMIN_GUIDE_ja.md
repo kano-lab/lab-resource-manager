@@ -151,11 +151,13 @@ timezone = "Asia/Tokyo"
 [servers.notifications.templates]
 created = "{user}が{resource}を{time}使います"
 updated = "{user}が予約を変更: {resource} {time}"
+ended_early = "{user}が予約を今で終了: {resource} {time}"
 cancelled = "{user}が予約を取り消し: {resource}"
 recurring_created = "{user}が{resource}を定期予約: {recurrence} {time}"
 recurring_updated = "{user}が定期予約を変更: {resource} {recurrence}"
 recurring_cancelled = "{user}が定期予約を取り消し: {resource} {recurrence}"
 slot_updated = "{user}が定期予約の予約枠を変更: {resource} {time}"
+slot_ended_early = "{user}が定期予約の予約枠を今で終了: {resource} {time}"
 slot_cancelled = "{user}が定期予約の予約枠を取り消し: {resource} {time}"
 conflict = "{user}が既に{resource}を{time}で予約済みです"
 conflict_item = "👤 {user}\n📅 {time}\n{resource_label}\n{resource}{notes}"
@@ -171,9 +173,11 @@ date_format = "md"           # 日付フォーマット
 
 | テンプレート | 使われるとき |
 | --- | --- |
-| `created`/`updated`/`cancelled` | 単発予約が作られた・変更された（今で終了を含む）・取り消された |
+| `created`/`updated`/`cancelled` | 単発予約が作られた・変更された・取り消された |
+| `ended_early` | 単発予約を今で終了した。未設定なら、`updated`を設定していればそれを、していなければ既定を使う |
 | `recurring_created`/`recurring_updated`/`recurring_cancelled` | 定期予約が作られた・複数の予約枠に及んで変更された・取り消された |
-| `slot_updated`/`slot_cancelled` | 定期予約の予約枠が1つだけ変更された（今で終了を含む）・取り消された |
+| `slot_updated`/`slot_cancelled` | 定期予約の予約枠が1つだけ変更された・取り消された |
+| `slot_ended_early` | 定期予約の予約枠を1つ今で終了した。未設定なら、`slot_updated`を設定していればそれを、していなければ既定を使う |
 
 定期予約は予約枠の数だけ通知されることはなく、1件にまとめて通知されます。
 定期予約のテンプレートでは`{recurrence}`（「毎週 月・水」などの繰り返しの規則）も使えます。
