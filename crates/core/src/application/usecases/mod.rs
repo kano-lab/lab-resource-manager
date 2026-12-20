@@ -77,6 +77,8 @@ pub mod notify_reservation_changes;
 pub mod reconcile_observed_usages;
 #[cfg(test)]
 mod reconcile_observed_usages_tests;
+/// 譲ってよい予約から時間を譲ってもらう
+mod take_yielded_time;
 #[cfg(test)]
 pub mod test_support;
 /// 予約枠の期間・備考を更新するユースケース

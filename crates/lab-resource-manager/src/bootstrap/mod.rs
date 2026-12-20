@@ -32,12 +32,13 @@ pub async fn run(
     resource_config: ResourceConfig,
     storage_config: StorageConfig,
 ) -> Result<(), BoxError> {
-    let services = Services::build(&app_config, resource_config, storage_config).await?;
     let slack = app_config
         .slack
         .as_ref()
         .map(SlackConnection::new)
         .transpose()?;
+    let services =
+        Services::build(&app_config, resource_config, storage_config, slack.as_ref()).await?;
     let shutdown = CancellationToken::new();
 
     let snapshot_refresh = jobs::start_snapshot_refresh(&app_config, &services, shutdown.clone());

@@ -32,6 +32,8 @@ pub enum ReservationError {
     AlreadyCancelled,
     /// 予約の日程に無い回を指した（取り消した回を含む）
     NoSuchSlot(OccurrenceKey),
+    /// 譲ってよい予約ではないのに、時間を譲らせようとした
+    NotYieldable,
     /// 指定したリソースが、求めた条件を満たさない
     RequirementNotMet(GpuRequirement),
     /// すでに終わった予約枠を今で終了しようとした
@@ -47,6 +49,7 @@ impl fmt::Display for ReservationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ReservationError::InvalidTimePeriod(e) => write!(f, "{}", e),
+            ReservationError::NotYieldable => write!(f, "この予約は譲ってよい予約ではありません"),
             ReservationError::RequirementNotMet(requirement) => {
                 write!(
                     f,

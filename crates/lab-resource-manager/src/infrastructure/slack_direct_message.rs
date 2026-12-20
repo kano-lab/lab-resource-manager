@@ -87,6 +87,14 @@ impl SlackDirectMessenger {
         })
     }
 
+    /// 人をSlackのメンションで表す。Slackアカウントが分からなければメールアドレスで表す
+    pub async fn mention(&self, who: &EmailAddress) -> String {
+        match self.resolve_slack_user_id(who).await {
+            Ok(user_id) => format!("<@{user_id}>"),
+            Err(_) => who.as_str().to_string(),
+        }
+    }
+
     /// 宛先のSlackユーザーIDを解決する
     async fn resolve_slack_user_id(
         &self,

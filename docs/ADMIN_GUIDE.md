@@ -555,7 +555,7 @@ person).
 | `list_my_reserved_slots` | List the caller's reserved slots overlapping the next 60 days |
 | `get_reserved_slot` | Get a reserved slot's details by reserved slot ID |
 | `get_reservation` | Get a reservation's details by reservation ID (with its recurrence rule if recurring) |
-| `create_reservation` | Create a one-time reservation (GPU server or room). `sharing` decides whether others may book the same resources at the same time: `exclusive` (default) or `shared` (overlaps only with other `shared` reservations) |
+| `create_reservation` | Create a one-time reservation (GPU server or room). `sharing` decides whether others may book the same resources at the same time: `exclusive` (default), `shared` (overlaps only with other `shared` reservations) or `yieldable` (anyone may book over it; the overlapped time is given up and the holder gets a Slack DM) |
 | `update_reserved_slot` | Change the time or notes of one of your reserved slots |
 | `end_reserved_slot_early` | End one of your running reserved slots now, releasing the remaining time |
 | `cancel_reserved_slot` | Cancel one of your reserved slots (other slots of a recurring reservation stay) |
