@@ -1,5 +1,38 @@
 # Changelog
 
+## [3.3.0](https://github.com/kano-lab/lab-resource-manager/compare/v3.2.1...v3.3.0) - 2026-12-20
+
+### Added
+
+- open the find-availability modal from /free and suggest DM lengths ([#259](https://github.com/kano-lab/lab-resource-manager/pull/259))
+- edit on the confirmation and offer alternatives when beaten to it ([#258](https://github.com/kano-lab/lab-resource-manager/pull/258))
+- suggest reservation lengths from recent reservations ([#257](https://github.com/kano-lab/lab-resource-manager/pull/257))
+- open a find-availability modal from /reserve ([#255](https://github.com/kano-lab/lab-resource-manager/pull/255))
+- take the overlapped time from a yieldable reservation ([#254](https://github.com/kano-lab/lab-resource-manager/pull/254))
+- let a reservation say whether others may book over it ([#253](https://github.com/kano-lab/lab-resource-manager/pull/253))
+- keep the requirement a reservation was made for ([#251](https://github.com/kano-lab/lab-resource-manager/pull/251))
+- describe GPU memory and NVLink groups in the resource configuration ([#250](https://github.com/kano-lab/lab-resource-manager/pull/250))
+- answer availability questions from an in-memory copy of the calendar ([#240](https://github.com/kano-lab/lab-resource-manager/pull/240))
+- show how quickly the bot answers Slack in /lrm-status ([#238](https://github.com/kano-lab/lab-resource-manager/pull/238))
+- find reservation candidates for a requirement ([#252](https://github.com/kano-lab/lab-resource-manager/pull/252))
+
+### Fixed
+
+- say キャンセル for cancelling, and 今すぐ返却 on the end-now button ([#261](https://github.com/kano-lab/lab-resource-manager/pull/261))
+- answer unregistered users' button presses; offer /free's reserve only for GPUs ([#248](https://github.com/kano-lab/lab-resource-manager/pull/248))
+- announce an early end under its own heading; drop cancel from the idle DM ([#247](https://github.com/kano-lab/lab-resource-manager/pull/247))
+- say when a post-hoc reservation starts, and report acceptance once ([#246](https://github.com/kano-lab/lab-resource-manager/pull/246))
+- show what was reserved in the result of creating or changing a reservation ([#245](https://github.com/kano-lab/lab-resource-manager/pull/245))
+- continue to the reservation form after registering from /reserve ([#244](https://github.com/kano-lab/lab-resource-manager/pull/244))
+- confirm cancellation and settle the channel notification afterwards ([#243](https://github.com/kano-lab/lab-resource-manager/pull/243))
+- open the edit form with the current reservation ([#242](https://github.com/kano-lab/lab-resource-manager/pull/242))
+- always answer a submitted form and show input errors on the form ([#241](https://github.com/kano-lab/lab-resource-manager/pull/241))
+
+### Other
+
+- remove the old reservation form ([#260](https://github.com/kano-lab/lab-resource-manager/pull/260))
+- guard the speed of finding and drawing candidates ([#256](https://github.com/kano-lab/lab-resource-manager/pull/256))
+
 ## [3.2.1](https://github.com/kano-lab/lab-resource-manager/compare/v3.2.0...v3.2.1) - 2026-12-19
 
 ### Fixed
