@@ -15,6 +15,8 @@ pub mod gpu_capacity;
 pub mod ids;
 /// 繰り返しの規則
 pub mod recurrence;
+/// 予約が求めた条件
+pub mod requirement;
 /// リソース（GPU、部屋など）の値オブジェクト
 pub mod resource;
 /// 予約できるリソースの一覧と、利用者の指定からの解決
@@ -23,5 +25,6 @@ pub mod resource_catalog;
 pub use gpu_capacity::{GpuMemory, NvlinkGroup};
 pub use ids::{OccurrenceKey, ReservationId, ReservedSlotId, Version};
 pub use recurrence::{RecurrenceEnd, RecurrenceFrequency, RecurrenceRule, RecurrenceRuleError};
+pub use requirement::{GpuAmount, GpuRequirement};
 pub use resource::{Gpu, Resource};
 pub use resource_catalog::{ResourceCatalog, ResourceSelection, ResourceSelectionError};

@@ -669,3 +669,21 @@ mod recurring {
         assert!(reservation.slots_in(&right_before).is_empty());
     }
 }
+
+#[test]
+fn a_requirement_is_kept_and_counts_as_content() {
+    use crate::domain::aggregates::reservation::value_objects::{GpuAmount, GpuRequirement};
+    use std::num::NonZeroU32;
+
+    let requirement = GpuRequirement::new(
+        Some("Thalys".to_string()),
+        GpuAmount::Count(NonZeroU32::new(1).unwrap()),
+        false,
+    );
+    let (plain, _) = running();
+    let required = plain.clone().with_requirement(Some(requirement.clone()));
+
+    assert_eq!(plain.requirement(), None);
+    assert_eq!(required.requirement(), Some(&requirement));
+    assert!(!plain.has_same_content_as(&required));
+}

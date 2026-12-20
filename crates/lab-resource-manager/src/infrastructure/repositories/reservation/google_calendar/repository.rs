@@ -1,8 +1,11 @@
 use super::event_gateway::{CalendarEventGateway, GoogleCalendarEventGateway};
+use super::requirement_line::{self, REQUIREMENT_LINE_PREFIX};
 use crate::domain::aggregates::identity_link::value_objects::ExternalSystem;
 use crate::domain::aggregates::reservation::{
     Exception, ExceptionChange, RecurrenceRule, RecurringSchedule, Reservation, ReservationId,
-    ReservationStatus, Schedule, Version, factory::ResourceFactory, value_objects::Resource,
+    ReservationStatus, Schedule, Version,
+    factory::ResourceFactory,
+    value_objects::{GpuRequirement, Resource},
 };
 use crate::domain::common::EmailAddress;
 use crate::domain::common::TimePeriod;
@@ -202,6 +205,7 @@ impl GoogleCalendarReservationRepository {
             lines.push(format!("{OS_USER_LINE_PREFIX}{os_user}"));
         }
 
+        lines.extend(reservation.requirement().and_then(requirement_line::encode));
         lines.push(format!(
             "{RESERVATION_ID_LINE_PREFIX}{}",
             reservation.id().as_str()
@@ -425,7 +429,7 @@ impl GoogleCalendarReservationRepository {
         let event_id = event.id.clone().unwrap_or_default();
 
         // イベントIDがそのまま予約IDになる
-        let id = ReservationId::from_string(event_id);
+        let id = ReservationId::from_string(event_id.clone());
         let version = event.etag.clone().map(Version::new);
 
         // holder_emailの決定ロジック
@@ -479,8 +483,31 @@ impl GoogleCalendarReservationRepository {
             None => Schedule::OneTime(time_period),
         };
 
+        let requirement = event
+            .description
+            .as_deref()
+            .and_then(|desc| Self::extract_requirement(desc, &event_id));
+
         Reservation::reconstruct(id, user, items, notes, schedule, version)
+            .map(|reservation| reservation.with_requirement(requirement))
             .map_err(RepositoryError::from)
+    }
+
+    /// アプリが管理する欄から、予約が求めた条件を読む
+    ///
+    /// 条件は予約を探し直すための補助の情報である。読めない行があっても予約は読めるよう、
+    /// 警告を残して条件の無い予約として扱う。備考に同じ書き出しの行があっても拾わない。
+    fn extract_requirement(description: &str, event_id: &str) -> Option<GpuRequirement> {
+        let (_, after_begin) = description.split_once(MANAGED_SECTION_BEGIN)?;
+        let (managed, _) = after_begin.split_once(MANAGED_SECTION_END)?;
+        let body = managed
+            .lines()
+            .find_map(|line| line.strip_prefix(REQUIREMENT_LINE_PREFIX))?;
+        let requirement = requirement_line::decode(body);
+        if requirement.is_none() {
+            tracing::warn!(event_id, line = body, "予約の条件の行を読めませんでした");
+        }
+        requirement
     }
 
     /// イベントの期間
