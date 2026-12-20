@@ -40,6 +40,7 @@ pub async fn run(
         .transpose()?;
     let shutdown = CancellationToken::new();
 
+    let snapshot_refresh = jobs::start_snapshot_refresh(&app_config, &services, shutdown.clone());
     let notifications =
         jobs::start_reservation_notifications(&app_config, &services, shutdown.clone()).await?;
     let observation =
@@ -48,7 +49,8 @@ pub async fn run(
     if slack.is_none() && mcp.is_none() {
         warn!("no entry point is configured: only reservation change notifications run");
     }
-    let tasks: Vec<JoinHandle<()>> = std::iter::once(notifications)
+    let tasks: Vec<JoinHandle<()>> = [snapshot_refresh, notifications]
+        .into_iter()
         .chain(observation)
         .chain(mcp)
         .collect();

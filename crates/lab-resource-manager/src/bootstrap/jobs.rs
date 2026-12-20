@@ -53,6 +53,30 @@ where
     })
 }
 
+/// 空きを答えるための予約枠の写しを、一定間隔で読み直すジョブを始める
+///
+/// 間隔は予約の変化の監視と同じ。読み直しに失敗しても前の写しを使い続け、
+/// 古くなりすぎた写しは使われずにカレンダーへ問い合わせる（`ReservedSlotSnapshot`）。
+pub(super) fn start_snapshot_refresh(
+    app_config: &AppConfig,
+    services: &Services,
+    shutdown: CancellationToken,
+) -> JoinHandle<()> {
+    let snapshot = services.slot_snapshot.clone();
+    spawn_periodic(
+        Duration::from_secs(app_config.polling_interval_secs),
+        shutdown,
+        move || {
+            let snapshot = snapshot.clone();
+            async move {
+                if let Err(e) = snapshot.refresh().await {
+                    warn!(error = %e, "refreshing the reserved slot snapshot failed");
+                }
+            }
+        },
+    )
+}
+
 /// 予約の変化を各リソースの通知先へ知らせるジョブを始める
 ///
 /// 通知先は`resources.toml`にリソースごとに書かれており、Slackボットとは独立している。

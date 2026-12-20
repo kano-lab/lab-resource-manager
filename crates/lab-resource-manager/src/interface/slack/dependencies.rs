@@ -37,7 +37,8 @@ where
     /// 進行中の予約を今の時点で締める
     pub end_reserved_slot_early: Arc<EndReservedSlotEarlyUseCase<R>>,
     /// リソースの空きを調べる
-    pub check_resource_availability: Arc<CheckResourceAvailabilityUseCase<R>>,
+    pub check_resource_availability:
+        Arc<CheckResourceAvailabilityUseCase<dyn ReservedSlotQuery + Send + Sync>>,
     /// 実利用の監視の稼働状況を答える
     pub describe_monitoring: Arc<DescribeMonitoringUseCase>,
 }

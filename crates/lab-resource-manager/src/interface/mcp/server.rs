@@ -50,7 +50,8 @@ pub struct McpUseCases<R: ReservationRepository + ReservedSlotQuery> {
     /// 予約枠を取り消す
     pub cancel_reserved_slot: Arc<CancelReservedSlotUseCase<R>>,
     /// リソースの空きを調べる
-    pub check_resource_availability: Arc<CheckResourceAvailabilityUseCase<R>>,
+    pub check_resource_availability:
+        Arc<CheckResourceAvailabilityUseCase<dyn ReservedSlotQuery + Send + Sync>>,
 }
 
 /// LRMの予約をMCPツールとして公開するサーバー
