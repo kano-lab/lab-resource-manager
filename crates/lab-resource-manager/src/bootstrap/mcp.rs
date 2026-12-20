@@ -77,5 +77,6 @@ fn usecases(services: &Services) -> McpUseCases<super::services::Repository> {
         end_reserved_slot_early: reservations.end_slot_early.clone(),
         cancel_reserved_slot: reservations.cancel_slot.clone(),
         check_resource_availability: reservations.check_availability.clone(),
+        find_candidates: reservations.find_candidates.clone(),
     }
 }
