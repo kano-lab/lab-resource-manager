@@ -9,6 +9,7 @@ use crate::interface::slack::constants::{
     ACTION_LINK_TARGET_TYPE, ACTION_USER_SELECT,
 };
 use crate::interface::slack::utility::extract_form_data;
+use crate::interface::slack::utility::user_feedback;
 use slack_morphism::prelude::*;
 use tracing::{debug, error, info};
 
@@ -101,15 +102,6 @@ where
         Err(e) => Err(Box::new(e.clone()) as Box<dyn std::error::Error + Send + Sync>),
     };
 
-    // channel_id を取得
-    let channel_id = app
-        .user_channel_map()
-        .read()
-        .unwrap()
-        .get(&user_id)
-        .cloned()
-        .ok_or("セッションの有効期限が切れました。もう一度コマンドを実行してください。")?;
-
     // エフェメラルメッセージで結果を送信
     let message_text = match link_result {
         Ok(_) => {
@@ -130,14 +122,8 @@ where
         }
     };
 
-    let ephemeral_req = SlackApiChatPostEphemeralRequest::new(
-        channel_id,
-        user_id.clone(),
-        SlackMessageContent::new().with_text(message_text),
-    );
-
-    let session = app.slack_client().open_session(app.bot_token());
-    session.chat_post_ephemeral(&ephemeral_req).await?;
+    // 結果は本人に必ず届ける（チャンネルに出せなければ DM）
+    user_feedback::tell(app, &user_id, message_text).await;
 
     // モーダルを閉じる
     Ok(None)
