@@ -1,6 +1,6 @@
 //! 予約を書いたら、予約枠の写しを読み直すリポジトリ
 //!
-//! 写し（[`ReservedSlotSnapshot`]）は一定の間隔で読み直されるが、このアプリ自身が予約を
+//! 写し（[`ReservedSlotSnapshot`](crate::infrastructure::repositories::reservation::snapshot::ReservedSlotSnapshot)）は一定の間隔で読み直されるが、このアプリ自身が予約を
 //! 作ったり変えたりした直後に、空きの表示が古いままでは困る。書き込みが成功したら、
 //! その場で写しの読み直しを始める。読み直しは書き込みの応答を待たせない。
 //!
