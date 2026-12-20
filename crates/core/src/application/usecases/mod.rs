@@ -94,7 +94,7 @@ pub use create_reservation::{CreateReservationUseCase, ReservationTerms};
 pub use describe_monitoring::DescribeMonitoringUseCase;
 pub use detect_idle_reserved_slots::{DetectIdleReservedSlotsUseCase, IdleCriteria};
 pub use end_reserved_slot_early::EndReservedSlotEarlyUseCase;
-pub use find_candidates::FindCandidatesUseCase;
+pub use find_candidates::{CandidateFilter, FindCandidatesUseCase};
 pub use get_reservation::GetReservationUseCase;
 pub use get_reserved_slot::GetReservedSlotUseCase;
 pub use grant_user_resource_access::GrantUserResourceAccessUseCase;

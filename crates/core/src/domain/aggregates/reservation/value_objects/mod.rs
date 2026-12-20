@@ -27,7 +27,7 @@ pub mod sharing;
 pub use gpu_capacity::{GpuMemory, NvlinkGroup};
 pub use ids::{OccurrenceKey, ReservationId, ReservedSlotId, Version};
 pub use recurrence::{RecurrenceEnd, RecurrenceFrequency, RecurrenceRule, RecurrenceRuleError};
-pub use requirement::{GpuAmount, GpuRequirement};
+pub use requirement::{GpuAmount, GpuRequirement, NvlinkPreference};
 pub use resource::{Gpu, Resource};
 pub use resource_catalog::{ResourceCatalog, ResourceSelection, ResourceSelectionError};
 pub use sharing::Sharing;

@@ -96,6 +96,22 @@ fn it_reads_as_what_was_asked_for() {
     let by_count = GpuRequirement::new(Some("Thalys".to_string()), count(2), true);
     let by_memory = GpuRequirement::new(None, GpuAmount::TotalMemory(memory(160)), false);
 
-    assert_eq!(by_count.to_string(), "GPU 2台（Thalys）、NVLink");
+    assert_eq!(by_count.to_string(), "GPU 2台（Thalys）、NVLink 必須");
     assert_eq!(by_memory.to_string(), "GPUメモリ合計 160GB");
+}
+
+#[test]
+fn nvlink_is_preferred_unless_required() {
+    let preferred = GpuRequirement::new(None, count(2), false);
+    let required = GpuRequirement::new(None, count(2), true);
+
+    assert_eq!(preferred.nvlink(), NvlinkPreference::Prefer);
+    assert!(!preferred.needs_nvlink());
+    assert_eq!(required.nvlink(), NvlinkPreference::Require);
+    assert_eq!(preferred.with_nvlink(NvlinkPreference::Require), required);
+    assert!(
+        GpuRequirement::new(None, count(2), false)
+            .is_met_by(&[gpu("Thalys", 1), gpu("Thalys", 2)], &catalog()),
+        "考慮するだけなら、つながっていない組でも条件を満たす"
+    );
 }

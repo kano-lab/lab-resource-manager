@@ -30,6 +30,17 @@ impl fmt::Display for GpuAmount {
     }
 }
 
+/// NVLink でつながった GPU をどう扱うか
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum NvlinkPreference {
+    /// つながった組があれば先に選ぶ。無ければつながっていない組でもよい
+    #[default]
+    Prefer,
+    /// つながった組だけを選ぶ
+    Require,
+}
+
 /// 予約が求めた GPU の条件
 ///
 /// 条件を満たす GPU は、いつも1台のサーバーの中から選ぶ。複数の GPU を使う仕事は
@@ -38,7 +49,7 @@ impl fmt::Display for GpuAmount {
 pub struct GpuRequirement {
     server: Option<String>,
     amount: GpuAmount,
-    needs_nvlink: bool,
+    nvlink: NvlinkPreference,
 }
 
 impl GpuRequirement {
@@ -47,13 +58,29 @@ impl GpuRequirement {
     /// # Arguments
     /// * `server` - サーバーを決めているならその名前。どのサーバーでもよければ`None`
     /// * `amount` - 台数かメモリの合計
-    /// * `needs_nvlink` - 選んだ GPU がすべて NVLink で互いにつながっている必要があるか
+    /// * `needs_nvlink` - 選んだ GPU がすべて NVLink で互いにつながっている必要があるか。
+    ///   偽なら、つながった組を先に選ぶだけにする（[`NvlinkPreference::Prefer`]）
     pub fn new(server: Option<String>, amount: GpuAmount, needs_nvlink: bool) -> Self {
+        let nvlink = if needs_nvlink {
+            NvlinkPreference::Require
+        } else {
+            NvlinkPreference::Prefer
+        };
         Self {
             server,
             amount,
-            needs_nvlink,
+            nvlink,
         }
+    }
+
+    /// NVLink の扱いを決めた条件を返す
+    pub fn with_nvlink(self, nvlink: NvlinkPreference) -> Self {
+        Self { nvlink, ..self }
+    }
+
+    /// NVLink の扱い
+    pub fn nvlink(&self) -> NvlinkPreference {
+        self.nvlink
     }
 
     /// 決めているサーバー（どのサーバーでもよければ`None`）
@@ -66,9 +93,9 @@ impl GpuRequirement {
         self.amount
     }
 
-    /// NVLink でつながった GPU が要るか
+    /// NVLink でつながった GPU が要るか（[`NvlinkPreference::Require`]）
     pub fn needs_nvlink(&self) -> bool {
-        self.needs_nvlink
+        self.nvlink == NvlinkPreference::Require
     }
 
     /// リソースがこの条件を満たすか
@@ -88,7 +115,7 @@ impl GpuRequirement {
             return false;
         }
         let device_numbers: Vec<u32> = gpus.iter().map(|gpu| gpu.device_number()).collect();
-        if self.needs_nvlink && !catalog.are_nvlink_connected(server, &device_numbers) {
+        if self.needs_nvlink() && !catalog.are_nvlink_connected(server, &device_numbers) {
             return false;
         }
         match self.amount {
@@ -106,8 +133,8 @@ impl fmt::Display for GpuRequirement {
         if let Some(server) = &self.server {
             write!(f, "（{server}）")?;
         }
-        if self.needs_nvlink {
-            write!(f, "、NVLink")?;
+        if self.needs_nvlink() {
+            write!(f, "、NVLink 必須")?;
         }
         Ok(())
     }

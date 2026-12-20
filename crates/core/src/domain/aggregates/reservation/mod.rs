@@ -60,7 +60,7 @@ pub use events::ReservationEvent;
 pub use recurring::{Exception, ExceptionChange, RecurringSchedule};
 pub use reserved_slot::ReservedSlot;
 pub use value_objects::{
-    GpuAmount, GpuMemory, GpuRequirement, NvlinkGroup, OccurrenceKey, RecurrenceEnd,
-    RecurrenceFrequency, RecurrenceRule, ReservationId, ReservedSlotId, ResourceCatalog,
-    ResourceSelection, ResourceSelectionError, Sharing, Version,
+    GpuAmount, GpuMemory, GpuRequirement, NvlinkGroup, NvlinkPreference, OccurrenceKey,
+    RecurrenceEnd, RecurrenceFrequency, RecurrenceRule, ReservationId, ReservedSlotId,
+    ResourceCatalog, ResourceSelection, ResourceSelectionError, Sharing, Version,
 };
