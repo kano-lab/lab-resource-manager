@@ -54,9 +54,14 @@ fn period_text(period: &crate::domain::common::TimePeriod) -> String {
 
 /// 知らせの本文（純粋関数、ユニットテスト対象）
 fn yield_text(notice: &YieldNotice, taker: &str) -> String {
-    let outcome = match notice.yielded.remaining() {
-        Some(remaining) => format!("残った予約: {}", period_text(remaining)),
-        None => "予約の時間をすべて譲ったので、この予約はキャンセルされました".to_string(),
+    let outcome = match (notice.yielded.remaining(), notice.yielded.split_off()) {
+        (Some(before), Some(after)) => format!(
+            "残った予約: {} と {}（2つの予約に分かれました）",
+            period_text(before),
+            period_text(after)
+        ),
+        (Some(remaining), None) => format!("残った予約: {}", period_text(remaining)),
+        (None, _) => "予約の時間をすべて譲ったので、この予約はキャンセルされました".to_string(),
     };
     let requirement = notice
         .requirement
@@ -113,6 +118,13 @@ mod tests {
         assert!(text.contains("<@U1>さんが重ねて予約した"), "{text}");
         assert!(text.contains("残った予約"), "{text}");
         assert!(text.contains("Thalys"), "{text}");
+    }
+
+    #[test]
+    fn giving_the_middle_says_both_parts_are_kept() {
+        let text = yield_text(&notice((12, 14)), "<@U1>");
+
+        assert!(text.contains("2つの予約に分かれました"), "{text}");
     }
 
     #[test]

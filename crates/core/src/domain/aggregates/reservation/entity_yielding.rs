@@ -11,6 +11,7 @@ use crate::domain::common::TimePeriod;
 pub struct YieldedTime {
     original: TimePeriod,
     remaining: Option<TimePeriod>,
+    split_off: Option<TimePeriod>,
 }
 
 impl YieldedTime {
@@ -19,9 +20,17 @@ impl YieldedTime {
         &self.original
     }
 
-    /// 譲ったあとに残った期間（すべて譲ったなら`None`）
+    /// 譲ったあとにこの予約枠に残った期間（すべて譲ったなら`None`）
     pub fn remaining(&self) -> Option<&TimePeriod> {
         self.remaining.as_ref()
+    }
+
+    /// 真ん中を譲ったときの、重なりより後ろの期間
+    ///
+    /// 予約枠は1つの回なので2つに分けられない。この期間は、呼び出し側が同じ内容の
+    /// 新しい予約として残す（[`Reservation::split_off`]）。
+    pub fn split_off(&self) -> Option<&TimePeriod> {
+        self.split_off.as_ref()
     }
 }
 
@@ -29,8 +38,9 @@ impl Reservation {
     /// 譲ってよい予約枠から、`taken`と重なる時間を譲る
     ///
     /// 誰が譲らせるかは問わない。譲ってよいと決めたのは予約者自身だからである。
-    /// 残すのは、重なりより前の部分があればそれ、無ければ後ろの部分である。
-    /// 予約枠を2つに分けないのは、予約枠が予約の中の1つの回だからである。
+    /// この予約枠に残すのは、重なりより前の部分があればそれ、無ければ後ろの部分である。
+    /// 真ん中を譲ったときは、後ろの部分を[`YieldedTime::split_off`]として返す。
+    /// 予約枠は予約の中の1つの回なので、ここでは2つに分けない。
     /// 何も残らなければ予約枠をキャンセルする（単発予約なら予約もキャンセル済みになる）。
     ///
     /// # Errors
@@ -54,9 +64,12 @@ impl Reservation {
             return Ok(YieldedTime {
                 remaining: Some(original.clone()),
                 original,
+                split_off: None,
             });
         }
-        let remaining = remaining_after(&original, taken);
+        let (before, after) = parts_around(&original, taken);
+        let remaining = before.clone().or_else(|| after.clone());
+        let split_off = before.and(after);
         let notes = slot.notes().cloned();
         match (&mut self.schedule, key, &remaining) {
             (Schedule::Recurring(recurring), OccurrenceKey::At(start), Some(period)) => {
@@ -78,15 +91,40 @@ impl Reservation {
         Ok(YieldedTime {
             original,
             remaining,
+            split_off,
         })
+    }
+
+    /// 真ん中を譲った予約枠の後ろの部分を、同じ内容の新しい単発予約にする
+    ///
+    /// 予約者・リソース・条件・他の人の利用はこの予約と同じにする。
+    ///
+    /// # Errors
+    /// リソースが空の場合（この予約から作るので起こらない）
+    pub fn split_off(
+        &self,
+        period: TimePeriod,
+        notes: Option<String>,
+    ) -> Result<Reservation, ReservationError> {
+        Ok(Reservation::one_time(
+            self.holder_email.clone(),
+            period,
+            self.resources.clone(),
+            notes,
+        )?
+        .with_requirement(self.requirement.clone())
+        .with_sharing(self.sharing))
     }
 }
 
-/// 重なりを除いて残す期間（前があれば前、無ければ後ろ）
-fn remaining_after(original: &TimePeriod, taken: &TimePeriod) -> Option<TimePeriod> {
-    TimePeriod::new(original.start(), taken.start().min(original.end()))
-        .ok()
-        .or_else(|| TimePeriod::new(taken.end().max(original.start()), original.end()).ok())
+/// 重なりより前の部分と、後ろの部分
+fn parts_around(
+    original: &TimePeriod,
+    taken: &TimePeriod,
+) -> (Option<TimePeriod>, Option<TimePeriod>) {
+    let before = TimePeriod::new(original.start(), taken.start().min(original.end())).ok();
+    let after = TimePeriod::new(taken.end().max(original.start()), original.end()).ok();
+    (before, after)
 }
 
 #[cfg(test)]

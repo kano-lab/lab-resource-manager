@@ -64,8 +64,12 @@ async fn yield_from<R: ReservationRepository + ?Sized>(
         .await?
         .ok_or("譲ってよい予約が見つかりません")?;
     let mut notices = Vec::new();
+    let mut split_offs = Vec::new();
     for slot in slots {
         let yielded = reservation.yield_slot(slot.id().key(), taken)?;
+        if let Some(after) = yielded.split_off() {
+            split_offs.push(reservation.split_off(after.clone(), slot.notes().cloned())?);
+        }
         notices.push(YieldNotice::new(
             slot.id().clone(),
             reservation.holder_email().clone(),
@@ -77,6 +81,17 @@ async fn yield_from<R: ReservationRepository + ?Sized>(
         ));
     }
     repository.save(&mut reservation).await?;
+    // 真ん中を譲ったときは、後ろの部分を同じ内容の予約として残す。譲った時間とは
+    // 重ならず、もともと押さえていた時間なので、重なりの確認はしない
+    for mut after in split_offs {
+        if let Err(error) = repository.save(&mut after).await {
+            warn!(
+                reservation_id = %id.as_str(),
+                %error,
+                "譲った後ろの時間を予約として残せませんでした"
+            );
+        }
+    }
     info!(
         reservation_id = %id.as_str(),
         taker = %taker.as_str(),
