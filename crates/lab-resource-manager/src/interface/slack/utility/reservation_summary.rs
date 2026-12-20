@@ -42,6 +42,40 @@ pub fn build(slot: &ReservedSlotView, resource_config: &ResourceConfig) -> Strin
     )
 }
 
+/// 予約の対象リソース・期間に、備考があれば備考を足した要約
+///
+/// 操作の結果として本人に返すときに使う。何を押さえたかを、通知を待たずに確かめられる。
+pub fn build_with_notes(slot: &ReservedSlotView, resource_config: &ResourceConfig) -> String {
+    let summary = build(slot, resource_config);
+    match slot.notes().filter(|notes| !notes.is_empty()) {
+        Some(notes) => format!("{summary}\n📝 {notes}"),
+        None => summary,
+    }
+}
+
+/// 予約枠を読み直して要約にする。読めなければ予約枠のIDだけを書く
+///
+/// 予約や変更は済んでいるので、要約を作れなくても失敗にはしない。
+pub async fn describe<R>(
+    app: &crate::interface::slack::app::SlackApp<R>,
+    slot_id: &crate::domain::aggregates::reservation::value_objects::ReservedSlotId,
+) -> String
+where
+    R: crate::domain::ports::repositories::ReservationRepository
+        + crate::domain::ports::repositories::ReservedSlotQuery
+        + Send
+        + Sync
+        + 'static,
+{
+    match app.usecases().get_reserved_slot.execute(slot_id).await {
+        Ok(slot) => build_with_notes(&slot, app.resource_config()),
+        Err(e) => {
+            tracing::warn!(error = %e, "reading the reserved slot back for the result failed");
+            format!("予約枠: {}", slot_id.as_str())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,6 +100,10 @@ mod tests {
     }
 
     fn slot() -> ReservedSlotView {
+        slot_with(None)
+    }
+
+    fn slot_with(notes: Option<&str>) -> ReservedSlotView {
         let start = Utc.with_ymd_and_hms(2024, 1, 15, 10, 0, 0).unwrap();
         let end = Utc.with_ymd_and_hms(2024, 1, 15, 12, 0, 0).unwrap();
         crate::testing::reserved_slot_of_new_one_time_reservation(
@@ -76,7 +114,7 @@ mod tests {
                 0,
                 "A100".to_string(),
             ))],
-            None,
+            notes.map(str::to_string),
         )
         .unwrap()
     }
@@ -90,5 +128,15 @@ mod tests {
             "対象リソースが分かる: {summary}"
         );
         assert_eq!(summary.lines().count(), 2, "1行に詰めない: {summary}");
+    }
+
+    #[test]
+    fn the_result_adds_the_notes_when_there_are_some() {
+        let with_notes = build_with_notes(&slot_with(Some("評価の続き")), &config());
+        assert!(with_notes.contains("📝 評価の続き"), "{with_notes}");
+        assert!(with_notes.contains("Thalys"), "{with_notes}");
+
+        let without = build_with_notes(&slot(), &config());
+        assert!(!without.contains("📝"), "{without}");
     }
 }

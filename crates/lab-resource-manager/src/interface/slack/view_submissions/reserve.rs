@@ -1,13 +1,14 @@
 //! リソース予約モーダル送信ハンドラ
 
 use crate::application::error::ApplicationError;
-use crate::domain::aggregates::reservation::value_objects::ResourceSelection;
+use crate::domain::aggregates::reservation::value_objects::{ReservedSlotId, ResourceSelection};
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::constants::*;
 use crate::interface::slack::utility::conflict_message;
 use crate::interface::slack::utility::datetime_parser::parse_datetime;
 use crate::interface::slack::utility::extract_form_data;
+use crate::interface::slack::utility::reservation_summary;
 use crate::interface::slack::utility::user_feedback;
 use crate::interface::slack::utility::user_resolver;
 use slack_morphism::prelude::*;
@@ -90,8 +91,13 @@ where
                 "reservation created"
             );
             format!(
-                "✅ リソースの予約が完了しました\n予約ID: {}",
-                slot_id.as_str()
+                "✅ 予約しました\n\n{}",
+                // 単発予約は予約枠を1つだけ持ち、予約のIDがそのまま予約枠のIDになる
+                reservation_summary::describe(
+                    app,
+                    &ReservedSlotId::from_string(slot_id.as_str().to_string())
+                )
+                .await
             )
         }
         Err(ApplicationError::ResourceConflict { conflicts }) => {

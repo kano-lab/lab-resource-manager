@@ -8,6 +8,7 @@ use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuer
 use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::constants::*;
 use crate::interface::slack::utility::conflict_message;
+use crate::interface::slack::utility::reservation_summary;
 use crate::interface::slack::utility::user_feedback;
 use crate::interface::slack::utility::{datetime_parser::parse_datetime, extract_form_data};
 use slack_morphism::prelude::*;
@@ -73,7 +74,10 @@ where
 
     // エフェメラルメッセージで結果を送信
     let message_text = match update_result {
-        Ok(_) => "✅ 予約を更新しました".to_string(),
+        Ok(_) => format!(
+            "✅ 予約を変更しました\n\n{}",
+            reservation_summary::describe(app, &slot_id).await
+        ),
         Err(ApplicationError::ResourceConflict { conflicts }) => {
             let conflict_detail = conflict_message::build(
                 &conflicts,
