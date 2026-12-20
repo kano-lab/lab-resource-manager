@@ -100,6 +100,16 @@ pub const ACTION_FIND_NVLINK: &str = "find_nvlink";
 pub const ACTION_FIND_RESERVE: &str = "find_reserve_";
 /// 確認画面の、他の人が使えるか
 pub const ACTION_FIND_SHARING: &str = "confirm_sharing";
+/// 確認画面の開始日時
+pub const ACTION_FIND_START: &str = "confirm_start";
+/// 確認画面の終了日時
+pub const ACTION_FIND_END: &str = "confirm_end";
+/// 確認画面の、自分の過去の備考から選ぶ
+pub const ACTION_FIND_PAST_NOTES: &str = "confirm_past_notes";
+/// 先に予約が入ったときに、代わりの候補を並べる画面のコールバックID
+pub const CALLBACK_FIND_ALTERNATIVES: &str = "find_alternatives";
+/// 予約の結果を見せる画面のコールバックID
+pub const CALLBACK_FIND_RESULT: &str = "find_result";
 /// 「空きを探す」画面のコールバックID
 pub const CALLBACK_FIND: &str = "find";
 /// 候補を予約する前の確認画面のコールバックID

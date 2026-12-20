@@ -10,6 +10,7 @@ use crate::interface::slack::dependencies::{SlackRepositories, SlackUseCases};
 use crate::interface::slack::latency::{self, InteractionLatency};
 use crate::interface::slack::utility::{extract_form_data, user_feedback};
 use crate::interface::slack::view_submissions::form_errors;
+use crate::interface::slack::views::modals::find::outcome;
 use crate::interface::slack::views::modals::registration;
 use chrono::{DateTime, Utc};
 use slack_morphism::prelude::*;
@@ -201,8 +202,9 @@ where
                     == Some(REGISTRATION_THEN_RESERVE)
         );
 
-        // 予約の確認画面は、送ったら「空きを探す」画面ごと閉じる。結果は本人に届ける
-        let closes_all = matches!(
+        // 予約の確認画面は、送ったらすぐ「予約しています」に替える。終わったら裏の処理が
+        // 同じ画面を結果か代わりの候補に書き換える
+        let confirming = matches!(
             &event,
             SlackInteractionEvent::ViewSubmission(view_submission)
                 if matches!(
@@ -305,9 +307,11 @@ where
                 )),
             ));
         }
-        if closes_all {
+        if confirming {
             return Ok(SlackInteractionResponse::ViewSubmission(
-                SlackViewSubmissionResponse::Clear(SlackViewSubmissionClearResponse::new()),
+                SlackViewSubmissionResponse::Update(SlackViewSubmissionUpdateResponse::new(
+                    outcome::pending(),
+                )),
             ));
         }
         Ok(SlackInteractionResponse::Empty)

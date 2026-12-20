@@ -55,6 +55,7 @@ pub(super) fn build_bot(services: &Services, slack: SlackConnection) -> Arc<Slac
             check_resource_availability: reservations.check_availability.clone(),
             find_candidates: reservations.find_candidates.clone(),
             suggest_lengths: reservations.suggest_lengths.clone(),
+            recent_slots_held_by: reservations.recent_slots_held_by.clone(),
             describe_monitoring: services.describe_monitoring.clone(),
         },
         services.idle_notices.clone(),

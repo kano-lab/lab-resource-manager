@@ -13,7 +13,7 @@ use crate::application::usecases::{
     AcceptReservationProposalUseCase, CancelReservedSlotUseCase, CheckResourceAvailabilityUseCase,
     CreateReservationUseCase, DescribeMonitoringUseCase, EndReservedSlotEarlyUseCase,
     FindCandidatesUseCase, GetReservedSlotUseCase, GrantUserResourceAccessUseCase,
-    SuggestLengthsUseCase, UpdateReservedSlotUseCase,
+    ListReservedSlotsHeldByUseCase, SuggestLengthsUseCase, UpdateReservedSlotUseCase,
 };
 use crate::domain::ports::repositories::{
     IdentityLinkRepository, McpTokenRepository, ReservationRepository, ReservedSlotQuery,
@@ -46,6 +46,9 @@ where
     pub find_candidates: Arc<FindCandidatesUseCase<dyn ReservedSlotQuery + Send + Sync>>,
     /// 最近の予約の長さから長さの選択肢を作る
     pub suggest_lengths: Arc<SuggestLengthsUseCase<dyn ReservedSlotQuery + Send + Sync>>,
+    /// 本人の予約枠を、メモリ上の写しから引く（確認画面の過去の備考）
+    pub recent_slots_held_by:
+        Arc<ListReservedSlotsHeldByUseCase<dyn ReservedSlotQuery + Send + Sync>>,
     /// 実利用の監視の稼働状況を答える
     pub describe_monitoring: Arc<DescribeMonitoringUseCase>,
 }

@@ -155,13 +155,73 @@ where
         warn!("a candidate button without a readable candidate");
         return Ok(());
     };
-    let metadata = ConfirmMetadata { candidate, form };
+    let notes = match &block_actions.user {
+        Some(user) => past_notes(app, &user.id).await,
+        None => Vec::new(),
+    };
+    let metadata = ConfirmMetadata::new(candidate, form, notes);
+    let view = confirm::build(&metadata, app.resource_config());
+
+    // 代わりの候補の画面からなら、その画面を確認画面に書き換える（重ねると戻り先が増えるだけ）
+    let from_alternatives = matches!(
+        &block_actions.view,
+        Some(SlackView::Modal(modal))
+            if modal.callback_id.as_ref().map(|id| id.to_string()).as_deref()
+                == Some(CALLBACK_FIND_ALTERNATIVES)
+    );
+    if let (true, SlackInteractionActionContainer::View(container)) =
+        (from_alternatives, &block_actions.container)
+    {
+        return modals::update(
+            app.slack_client(),
+            app.bot_token(),
+            &container.view_id,
+            view,
+        )
+        .await;
+    }
     let session = app.slack_client().open_session(app.bot_token());
     session
         .views_push(&SlackApiViewsPushRequest::new(
             block_actions.trigger_id.clone(),
-            confirm::build(&metadata, app.resource_config()),
+            view,
         ))
         .await?;
     Ok(())
+}
+
+/// 本人の最近の予約枠の備考（新しい順）
+async fn past_notes<R>(app: &SlackApp<R>, user_id: &SlackUserId) -> Vec<String>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let Ok(email) =
+        user_resolver::resolve_user_email(user_id, &app.repositories().identity_link).await
+    else {
+        return Vec::new();
+    };
+    let Ok(holder) = EmailAddress::new(email) else {
+        return Vec::new();
+    };
+    let now = Utc::now();
+    let Ok(recent) = crate::domain::common::TimePeriod::new(now - chrono::Duration::days(90), now)
+    else {
+        return Vec::new();
+    };
+    match app
+        .usecases()
+        .recent_slots_held_by
+        .execute(&holder, &recent)
+        .await
+    {
+        Ok(slots) => slots
+            .iter()
+            .rev()
+            .filter_map(|slot| slot.notes().cloned())
+            .collect(),
+        Err(error) => {
+            warn!(%error, "reading past notes failed");
+            Vec::new()
+        }
+    }
 }
