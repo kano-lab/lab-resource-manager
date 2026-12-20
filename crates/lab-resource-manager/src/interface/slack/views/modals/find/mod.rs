@@ -13,4 +13,6 @@ pub mod candidates;
 pub mod confirm;
 pub mod form;
 pub mod form_update;
+#[cfg(test)]
+mod speed_tests;
 pub mod view;
