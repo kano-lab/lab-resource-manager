@@ -180,3 +180,43 @@ fn a_yieldable_candidate_says_so_on_its_button() {
 
     assert!(text.contains("譲ってもらう"), "{text}");
 }
+
+#[test]
+fn length_choices_come_from_the_suggested_steps() {
+    let form = FindForm::with_length_steps(&[
+        Duration::minutes(30),
+        Duration::hours(3),
+        Duration::days(2),
+    ]);
+
+    let text = json(&build(
+        &form,
+        &Found::Candidates(Vec::new()),
+        &config(),
+        now(),
+    ));
+
+    assert_eq!(form.length_minutes, Some(180), "真ん中を選んでおく");
+    assert!(
+        text.contains("\"30分\"") && text.contains("\"3時間\"") && text.contains("\"2日\""),
+        "{text}"
+    );
+    assert!(!text.contains("\"5日\""), "既定の選択肢は出さない: {text}");
+}
+
+#[test]
+fn a_length_outside_the_steps_shows_as_another_length() {
+    let form = FindForm {
+        length_minutes: Some(300),
+        ..FindForm::default()
+    };
+
+    let text = json(&build(
+        &form,
+        &Found::Candidates(Vec::new()),
+        &config(),
+        now(),
+    ));
+
+    assert!(text.contains(ACTION_FIND_LENGTH_OTHER), "{text}");
+}

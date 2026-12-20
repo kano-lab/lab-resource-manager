@@ -77,6 +77,8 @@ pub mod notify_reservation_changes;
 pub mod reconcile_observed_usages;
 #[cfg(test)]
 mod reconcile_observed_usages_tests;
+/// 最近の予約の長さから長さの選択肢を作る
+pub mod suggest_lengths;
 /// 譲ってよい予約から時間を譲ってもらう
 mod take_yielded_time;
 #[cfg(test)]
@@ -100,4 +102,5 @@ pub use list_reserved_slots::ListReservedSlotsUseCase;
 pub use list_reserved_slots_held_by::ListReservedSlotsHeldByUseCase;
 pub use notify_reservation_changes::NotifyReservationChangesUseCase;
 pub use reconcile_observed_usages::ReconcileObservedUsagesUseCase;
+pub use suggest_lengths::SuggestLengthsUseCase;
 pub use update_reserved_slot::UpdateReservedSlotUseCase;

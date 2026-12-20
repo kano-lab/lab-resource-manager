@@ -2,10 +2,12 @@
 //!
 //! 入力を変えたら候補を探し直して画面を書き換え、候補の予約ボタンなら確認画面を重ねる。
 
+use crate::domain::common::EmailAddress;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::constants::*;
 use crate::interface::slack::slack_client::modals;
+use crate::interface::slack::utility::user_resolver;
 use crate::interface::slack::views::modals::find::candidates::{CandidatePayload, Found};
 use crate::interface::slack::views::modals::find::confirm::{self, ConfirmMetadata};
 use crate::interface::slack::views::modals::find::form::{FindForm, FindQuery};
@@ -62,14 +64,40 @@ where
 }
 
 /// 最初に開く「空きを探す」画面（既定の入力で探した候補つき）
-pub async fn initial_view<R>(app: &SlackApp<R>) -> SlackView
+///
+/// 長さの選択肢は、開く人の最近の予約の長さから作る。作れなければ既定の選択肢にする。
+pub async fn initial_view<R>(app: &SlackApp<R>, user_id: &SlackUserId) -> SlackView
 where
     R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
 {
-    let form = FindForm::default();
     let now = Utc::now();
+    let form = match suggested_lengths(app, user_id, now).await {
+        Some(lengths) => FindForm::with_length_steps(&lengths),
+        None => FindForm::default(),
+    };
     let found = search(app, &form, now).await;
     view::build(&form, &found, app.resource_config(), now)
+}
+
+async fn suggested_lengths<R>(
+    app: &SlackApp<R>,
+    user_id: &SlackUserId,
+    now: chrono::DateTime<Utc>,
+) -> Option<Vec<chrono::Duration>>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let email = user_resolver::resolve_user_email(user_id, &app.repositories().identity_link)
+        .await
+        .ok()?;
+    let holder = EmailAddress::new(email).ok()?;
+    match app.usecases().suggest_lengths.execute(&holder, now).await {
+        Ok(lengths) => Some(lengths),
+        Err(error) => {
+            warn!(%error, "suggesting lengths failed; using the defaults");
+            None
+        }
+    }
 }
 
 /// 入力から候補を探す

@@ -50,7 +50,7 @@ where
         "opening the find-availability modal"
     );
 
-    let modal = find_modal::initial_view(app).await;
+    let modal = find_modal::initial_view(app, user_id).await;
     modals::open(slack_client, bot_token, trigger_id, modal).await?;
 
     debug!("reservation modal opened");

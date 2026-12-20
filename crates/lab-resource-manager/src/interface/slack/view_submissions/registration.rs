@@ -49,7 +49,7 @@ where
         let next = match &registration_result {
             Ok(_) => {
                 info!("email address registered; continuing to the find-availability modal");
-                find_modal::initial_view(app).await
+                find_modal::initial_view(app, &view_submission.user.id).await
             }
             Err(e) => {
                 error!(error = %e, "registering the calendar access failed");
