@@ -59,6 +59,8 @@ pub mod detect_idle_reserved_slots;
 mod detect_idle_reserved_slots_tests;
 /// 進行中の予約枠を今の時点で締めるユースケース
 pub mod end_reserved_slot_early;
+/// 条件と長さから予約の候補を探す
+pub mod find_candidates;
 /// IDで予約を取得するユースケース
 pub mod get_reservation;
 /// IDで予約枠を取得するユースケース
@@ -88,6 +90,7 @@ pub use create_reservation::CreateReservationUseCase;
 pub use describe_monitoring::DescribeMonitoringUseCase;
 pub use detect_idle_reserved_slots::{DetectIdleReservedSlotsUseCase, IdleCriteria};
 pub use end_reserved_slot_early::EndReservedSlotEarlyUseCase;
+pub use find_candidates::FindCandidatesUseCase;
 pub use get_reservation::GetReservationUseCase;
 pub use get_reserved_slot::GetReservedSlotUseCase;
 pub use grant_user_resource_access::GrantUserResourceAccessUseCase;

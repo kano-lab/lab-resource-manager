@@ -1,0 +1,259 @@
+//! 条件を満たす予約の候補を探す
+//!
+//! 予約者が「GPU 2台を3時間」のように条件と長さで GPU を求めたとき、サーバーごとに、
+//! 条件を満たすデバイスがその長さのあいだ空いている、いちばん早い時間を探す。
+//!
+//! # 空きの意味
+//! [`super::availability`]と同じく、重なる予約枠が無いことを空きとする。
+
+use crate::domain::aggregates::reservation::value_objects::{
+    Gpu, GpuAmount, GpuRequirement, Resource, ResourceCatalog,
+};
+use crate::domain::common::TimePeriod;
+use crate::domain::read_models::ReservedSlotView;
+use chrono::{DateTime, Duration, Utc};
+use std::collections::BTreeSet;
+
+/// 予約の候補: 1台のサーバーの、条件を満たすデバイスと期間
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    resources: Vec<Resource>,
+    period: TimePeriod,
+}
+
+impl Candidate {
+    /// 押さえるデバイス（デバイス番号の順）
+    pub fn resources(&self) -> &[Resource] {
+        &self.resources
+    }
+
+    /// 押さえる期間
+    pub fn period(&self) -> &TimePeriod {
+        &self.period
+    }
+
+    /// デバイスのあるサーバー
+    pub fn server(&self) -> &str {
+        match &self.resources[0] {
+            Resource::Gpu(gpu) => gpu.server(),
+            Resource::Room { name } => name,
+        }
+    }
+}
+
+/// サーバーごとに、いちばん早く始められる候補を探す
+///
+/// # 引数
+/// * `requirement` - 求める条件
+/// * `length` - 使う長さ
+/// * `starts` - 始めてよい時刻の範囲。候補の開始時刻はこの中に収まる
+/// * `catalog` - 予約できるリソースの一覧
+/// * `slots` - `starts`の始まりから、終わりに`length`を足した時刻までに重なる予約枠
+///
+/// # 戻り値
+/// 開始の早い順（同じなら一覧の順）。条件を満たせないサーバーは含まない。
+/// `length`が正でなければ空。
+pub fn find_candidates(
+    requirement: &GpuRequirement,
+    length: Duration,
+    starts: &TimePeriod,
+    catalog: &ResourceCatalog,
+    slots: &[ReservedSlotView],
+) -> Vec<Candidate> {
+    if length <= Duration::zero() {
+        return Vec::new();
+    }
+    let mut candidates: Vec<Candidate> = servers_in(catalog, requirement)
+        .into_iter()
+        .filter_map(|server| earliest_on(&server, requirement, length, starts, catalog, slots))
+        .collect();
+    candidates.sort_by_key(|candidate| candidate.period.start());
+    candidates
+}
+
+/// 条件の対象になるサーバー（一覧の順）
+fn servers_in(catalog: &ResourceCatalog, requirement: &GpuRequirement) -> Vec<String> {
+    let mut servers: Vec<String> = Vec::new();
+    for resource in catalog.resources() {
+        if let Resource::Gpu(gpu) = resource
+            && requirement
+                .server()
+                .is_none_or(|wanted| wanted == gpu.server())
+            && !servers.iter().any(|server| server == gpu.server())
+        {
+            servers.push(gpu.server().to_string());
+        }
+    }
+    servers
+}
+
+/// 1台のサーバーで、いちばん早い候補を探す
+///
+/// 空きが変わるのは予約枠が終わる時刻だけなので、`starts`の始まりと、その中で
+/// 予約枠が終わる時刻だけを開始時刻として試す。
+fn earliest_on(
+    server: &str,
+    requirement: &GpuRequirement,
+    length: Duration,
+    starts: &TimePeriod,
+    catalog: &ResourceCatalog,
+    slots: &[ReservedSlotView],
+) -> Option<Candidate> {
+    let gpus = gpus_of(catalog, server);
+    let busy: Vec<Vec<(DateTime<Utc>, DateTime<Utc>)>> =
+        gpus.iter().map(|gpu| busy_periods_of(gpu, slots)).collect();
+    start_times(starts, &busy).into_iter().find_map(|start| {
+        let end = start + length;
+        let free: Vec<&Gpu> = gpus
+            .iter()
+            .zip(&busy)
+            .filter(|(_, periods)| is_free(periods, start, end))
+            .map(|(gpu, _)| *gpu)
+            .collect();
+        let resources = choose_devices(&free, requirement, catalog)?;
+        let period = TimePeriod::new(start, end).ok()?;
+        Some(Candidate { resources, period })
+    })
+}
+
+fn gpus_of<'a>(catalog: &'a ResourceCatalog, server: &str) -> Vec<&'a Gpu> {
+    catalog
+        .resources()
+        .iter()
+        .filter_map(|resource| match resource {
+            Resource::Gpu(gpu) if gpu.server() == server => Some(gpu),
+            _ => None,
+        })
+        .collect()
+}
+
+/// GPUを押さえている予約枠の期間（開始の早い順）
+fn busy_periods_of(gpu: &Gpu, slots: &[ReservedSlotView]) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
+    let resource = Resource::Gpu(gpu.clone());
+    let mut periods: Vec<_> = slots
+        .iter()
+        .filter(|slot| {
+            slot.resources()
+                .iter()
+                .any(|reserved| reserved.conflicts_with(&resource))
+        })
+        .map(|slot| (slot.time_period().start(), slot.time_period().end()))
+        .collect();
+    periods.sort_unstable();
+    periods
+}
+
+/// `start`から`end`まで、どの期間とも重ならないか
+fn is_free(
+    periods: &[(DateTime<Utc>, DateTime<Utc>)],
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> bool {
+    // 開始の早い順なので、`end`より前に始まる期間だけを見ればよい
+    let candidates = periods.partition_point(|(busy_start, _)| *busy_start < end);
+    !periods[..candidates]
+        .iter()
+        .any(|(_, busy_end)| *busy_end > start)
+}
+
+fn start_times(
+    starts: &TimePeriod,
+    busy: &[Vec<(DateTime<Utc>, DateTime<Utc>)>],
+) -> Vec<DateTime<Utc>> {
+    let ends = busy
+        .iter()
+        .flatten()
+        .map(|(_, end)| *end)
+        .filter(|end| *end > starts.start() && *end <= starts.end());
+    std::iter::once(starts.start())
+        .chain(ends)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// 空いているデバイスから、条件を満たすいちばん少ない組を選ぶ
+///
+/// NVLink が要るときは、NVLink の組の中（と1台だけの組）から選ぶ。台数が同じなら
+/// デバイス番号の小さい組を選ぶ。
+fn choose_devices(
+    free: &[&Gpu],
+    requirement: &GpuRequirement,
+    catalog: &ResourceCatalog,
+) -> Option<Vec<Resource>> {
+    pools(free, requirement, catalog)
+        .into_iter()
+        .filter_map(|pool| pick_from(pool, requirement, catalog))
+        .filter(|resources| requirement.is_met_by(resources, catalog))
+        .min_by_key(|resources| (resources.len(), device_numbers(resources)))
+}
+
+/// 選ぶ元にするデバイスの集まり
+fn pools<'a>(
+    free: &[&'a Gpu],
+    requirement: &GpuRequirement,
+    catalog: &ResourceCatalog,
+) -> Vec<Vec<&'a Gpu>> {
+    if !requirement.needs_nvlink() {
+        return vec![free.to_vec()];
+    }
+    let linked = catalog.nvlink_groups().iter().map(|group| {
+        free.iter()
+            .copied()
+            .filter(|gpu| group.contains_all(gpu.server(), &[gpu.device_number()]))
+            .collect()
+    });
+    let single = free.iter().map(|gpu| vec![*gpu]);
+    linked.chain(single).collect()
+}
+
+/// 集まりから、条件の量を満たす最小の組を取る
+fn pick_from(
+    mut pool: Vec<&Gpu>,
+    requirement: &GpuRequirement,
+    catalog: &ResourceCatalog,
+) -> Option<Vec<Resource>> {
+    pool.sort_by_key(|gpu| gpu.device_number());
+    let picked: Vec<&Gpu> = match requirement.amount() {
+        GpuAmount::Count(count) => pool.into_iter().take(count.get() as usize).collect(),
+        GpuAmount::TotalMemory(memory) => {
+            // メモリの大きい順に足し、合計に届いたところで止める（台数が最も少なくなる）
+            pool.sort_by_key(|gpu| std::cmp::Reverse(catalog.gpu_memory(gpu)));
+            let wanted = u64::from(memory.gb());
+            let mut total = 0u64;
+            let mut picked: Vec<&Gpu> = pool
+                .into_iter()
+                .take_while(|gpu| {
+                    let needs_more = total < wanted;
+                    total += catalog.gpu_memory(gpu).map_or(0, |m| u64::from(m.gb()));
+                    needs_more
+                })
+                .collect();
+            picked.sort_by_key(|gpu| gpu.device_number());
+            picked
+        }
+    };
+    if picked.is_empty() {
+        return None;
+    }
+    Some(
+        picked
+            .into_iter()
+            .map(|gpu| Resource::Gpu(gpu.clone()))
+            .collect(),
+    )
+}
+
+fn device_numbers(resources: &[Resource]) -> Vec<u32> {
+    resources
+        .iter()
+        .filter_map(|resource| match resource {
+            Resource::Gpu(gpu) => Some(gpu.device_number()),
+            Resource::Room { .. } => None,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "candidate_search_tests.rs"]
+mod tests;

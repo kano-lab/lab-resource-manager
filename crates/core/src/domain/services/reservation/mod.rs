@@ -10,18 +10,21 @@
 //! # モジュール
 //!
 //! - `availability` - 対象期間における各リソースの空きを算出
+//! - `candidate_search` - 条件を満たす予約の候補を探す
 //! - `change_interpreter` - 予約枠の見え方の変化から、予約に起きた出来事を読み取る
 //! - `conflict_checker` - リソースの時間的競合をチェック
 //! - `errors` - サービス層のエラー型定義
 //! - `slot_activity` - 予約枠が使われているかの見立て
 
 pub mod availability;
+pub mod candidate_search;
 pub mod change_interpreter;
 pub mod conflict_checker;
 pub mod errors;
 pub mod reserved_slot_activity;
 
 pub use availability::{AvailabilityState, BusyPeriod, ResourceAvailability};
+pub use candidate_search::{Candidate, find_candidates};
 pub use change_interpreter::{InterpretedChanges, ReservationChangeInterpreter};
 pub use conflict_checker::ResourceConflictChecker;
 pub use errors::ResourceConflictError;
