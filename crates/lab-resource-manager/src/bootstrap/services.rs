@@ -10,8 +10,8 @@ use crate::application::usecases::describe_monitoring::{
 };
 use crate::application::usecases::{
     AcceptReservationProposalUseCase, CancelReservedSlotUseCase, CheckResourceAvailabilityUseCase,
-    CreateReservationUseCase, EndReservedSlotEarlyUseCase, GrantUserResourceAccessUseCase,
-    UpdateReservedSlotUseCase,
+    CreateReservationUseCase, EndReservedSlotEarlyUseCase, FindCandidatesUseCase,
+    GrantUserResourceAccessUseCase, UpdateReservedSlotUseCase,
 };
 use crate::domain::aggregates::reservation::ResourceCatalog;
 use crate::domain::ports::repositories::ReservedSlotQuery;
@@ -67,6 +67,7 @@ pub(super) struct ReservationUseCases {
     pub end_slot_early: Arc<EndReservedSlotEarlyUseCase<Repository>>,
     pub check_availability:
         Arc<CheckResourceAvailabilityUseCase<dyn ReservedSlotQuery + Send + Sync>>,
+    pub find_candidates: Arc<FindCandidatesUseCase<dyn ReservedSlotQuery + Send + Sync>>,
 }
 
 impl Services {
@@ -144,7 +145,7 @@ impl ReservationUseCases {
         catalog: Arc<ResourceCatalog>,
         yield_notifier: Option<Arc<dyn YieldNotifier>>,
     ) -> Self {
-        // 空きの問い合わせだけを写しに向ける。作成・変更の競合の判定はカレンダーで行う
+        // 空きの問い合わせと候補探しだけを写しに向ける。作成・変更の競合の判定はカレンダーで行う
         let availability_source: Arc<dyn ReservedSlotQuery + Send + Sync> = slot_snapshot;
         Self {
             create: Arc::new(build_create(repo, &catalog, yield_notifier)),
@@ -156,9 +157,10 @@ impl ReservationUseCases {
             cancel_slot: Arc::new(CancelReservedSlotUseCase::new(repo.clone())),
             end_slot_early: Arc::new(EndReservedSlotEarlyUseCase::new(repo.clone())),
             check_availability: Arc::new(CheckResourceAvailabilityUseCase::new(
-                availability_source,
-                catalog,
+                availability_source.clone(),
+                catalog.clone(),
             )),
+            find_candidates: Arc::new(FindCandidatesUseCase::new(availability_source, catalog)),
         }
     }
 }

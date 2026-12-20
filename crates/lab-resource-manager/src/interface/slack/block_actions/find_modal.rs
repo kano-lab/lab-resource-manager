@@ -1,0 +1,139 @@
+//! 「空きを探す」画面の操作
+//!
+//! 入力を変えたら候補を探し直して画面を書き換え、候補の予約ボタンなら確認画面を重ねる。
+
+use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
+use crate::interface::slack::app::SlackApp;
+use crate::interface::slack::constants::*;
+use crate::interface::slack::slack_client::modals;
+use crate::interface::slack::views::modals::find::candidates::{CandidatePayload, Found};
+use crate::interface::slack::views::modals::find::confirm::{self, ConfirmMetadata};
+use crate::interface::slack::views::modals::find::form::{FindForm, FindQuery};
+use crate::interface::slack::views::modals::find::form_update::{self, Changed};
+use crate::interface::slack::views::modals::find::view;
+use chrono::Utc;
+use slack_morphism::prelude::*;
+use tracing::{debug, warn};
+
+/// 「空きを探す」画面の操作を処理する
+pub async fn handle<R>(
+    app: &SlackApp<R>,
+    block_actions: &SlackInteractionBlockActionsEvent,
+    action: &SlackInteractionActionInfo,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let Some(SlackView::Modal(modal)) = &block_actions.view else {
+        return Ok(());
+    };
+    let SlackInteractionActionContainer::View(container) = &block_actions.container else {
+        return Ok(());
+    };
+    let form = FindForm::from_metadata(modal.private_metadata.as_deref());
+    let action_id = action.action_id.to_string();
+
+    if action_id.starts_with(ACTION_FIND_RESERVE) {
+        return open_confirmation(app, block_actions, action, form).await;
+    }
+
+    let changed = Changed {
+        selected: action.selected_option.as_ref().map(|o| o.value.as_str()),
+        selected_many: action
+            .selected_options
+            .iter()
+            .flatten()
+            .map(|o| o.value.as_str())
+            .collect(),
+    };
+    let form = form_update::apply(form, &action_id, &changed);
+    let now = Utc::now();
+    let found = search(app, &form, now).await;
+    let updated = view::build(&form, &found, app.resource_config(), now);
+    debug!(action_id = %action_id, "refreshing the find-availability modal");
+    modals::update_if_unchanged(
+        app.slack_client(),
+        app.bot_token(),
+        &container.view_id,
+        modal.hash.clone(),
+        updated,
+    )
+    .await
+}
+
+/// 最初に開く「空きを探す」画面（既定の入力で探した候補つき）
+pub async fn initial_view<R>(app: &SlackApp<R>) -> SlackView
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let form = FindForm::default();
+    let now = Utc::now();
+    let found = search(app, &form, now).await;
+    view::build(&form, &found, app.resource_config(), now)
+}
+
+/// 入力から候補を探す
+pub async fn search<R>(app: &SlackApp<R>, form: &FindForm, now: chrono::DateTime<Utc>) -> Found
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let query = match form.query(now) {
+        Ok(query) => query,
+        Err(reason) => return Found::NotSearched(reason.to_string()),
+    };
+    let finder = &app.usecases().find_candidates;
+    let result = match &query {
+        FindQuery::Gpus {
+            requirement,
+            among: Some(selection),
+            length,
+            starts,
+        } => {
+            finder
+                .execute_among(requirement, *length, starts, selection)
+                .await
+        }
+        FindQuery::Gpus {
+            requirement,
+            among: None,
+            length,
+            starts,
+        } => finder.execute(requirement, *length, starts).await,
+        FindQuery::Rooms { length, starts } => finder.execute_rooms(*length, starts).await,
+    };
+    match result {
+        Ok(candidates) => Found::Candidates(candidates),
+        Err(error) => {
+            warn!(%error, "finding candidates failed");
+            Found::NotSearched(format!("候補を探せませんでした: {error}"))
+        }
+    }
+}
+
+async fn open_confirmation<R>(
+    app: &SlackApp<R>,
+    block_actions: &SlackInteractionBlockActionsEvent,
+    action: &SlackInteractionActionInfo,
+    form: FindForm,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let Some(candidate) = action
+        .value
+        .as_deref()
+        .and_then(|value| serde_json::from_str::<CandidatePayload>(value).ok())
+    else {
+        warn!("a candidate button without a readable candidate");
+        return Ok(());
+    };
+    let metadata = ConfirmMetadata { candidate, form };
+    let session = app.slack_client().open_session(app.bot_token());
+    session
+        .views_push(&SlackApiViewsPushRequest::new(
+            block_actions.trigger_id.clone(),
+            confirm::build(&metadata, app.resource_config()),
+        ))
+        .await?;
+    Ok(())
+}

@@ -191,3 +191,42 @@ fn at_the_same_start_a_free_device_is_preferred_over_taking_time() {
     );
     assert!(!candidates[0].takes_yieldable());
 }
+
+#[test]
+fn chosen_devices_are_the_only_ones_considered() {
+    // 0 と 1 を選んだ。1 は 12時まで埋まっている（2 と 3 は空いているが選んでいない）
+    let slots = [slot(vec![gpu("Thalys", 1)], 8, 12)];
+    let chosen = [gpu("Thalys", 0), gpu("Thalys", 1)];
+    let both = GpuRequirement::new(Some("Thalys".to_string()), count(2), false);
+
+    let candidates = find_candidates_among(&both, hours(2), &starts(), &catalog(), &slots, &chosen);
+
+    assert_eq!(
+        summary(&candidates),
+        vec![("Thalys".to_string(), vec![0, 1], 12)]
+    );
+}
+
+#[test]
+fn rooms_are_offered_at_their_earliest_free_start() {
+    let room = |name: &str| Resource::Room {
+        name: name.to_string(),
+    };
+    let catalog = ResourceCatalog::new([gpu("Thalys", 0), room("会議室A"), room("会議室B")]);
+    let slots = [slot(vec![room("会議室A")], 8, 11)];
+
+    let candidates = find_room_candidates(hours(1), &starts(), &catalog, &slots);
+
+    assert_eq!(
+        summary_rooms(&candidates),
+        vec![("会議室B".to_string(), 9), ("会議室A".to_string(), 11)]
+    );
+}
+
+fn summary_rooms(candidates: &[Candidate]) -> Vec<(String, u32)> {
+    use chrono::Timelike;
+    candidates
+        .iter()
+        .map(|c| (c.server().to_string(), c.period().start().hour()))
+        .collect()
+}

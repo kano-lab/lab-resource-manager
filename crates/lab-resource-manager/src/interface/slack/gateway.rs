@@ -107,6 +107,13 @@ where
                 crate::interface::slack::view_submissions::reserve::handle(self, view_submission)
                     .await
             }
+            Some(CALLBACK_FIND_CONFIRM) => {
+                crate::interface::slack::view_submissions::find_confirm::handle(
+                    self,
+                    view_submission,
+                )
+                .await
+            }
             Some(CALLBACK_RESERVE_UPDATE) => {
                 crate::interface::slack::view_submissions::update::handle(self, view_submission)
                     .await
@@ -235,6 +242,14 @@ where
                 | ACTION_RESERVE_SERVER_SELECT
                 | ACTION_LINK_TARGET_TYPE => {
                     crate::interface::slack::block_actions::modal_state_change::handle(
+                        self,
+                        block_actions,
+                        action,
+                    )
+                    .await?
+                }
+                id if id.starts_with(ACTION_FIND_PREFIX) => {
+                    crate::interface::slack::block_actions::find_modal::handle(
                         self,
                         block_actions,
                         action,

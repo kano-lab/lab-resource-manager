@@ -4,11 +4,12 @@ use crate::domain::aggregates::identity_link::value_objects::ExternalSystem;
 use crate::domain::common::EmailAddress;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
+use crate::interface::slack::block_actions::find_modal;
 use crate::interface::slack::constants::{ACTION_EMAIL_INPUT, REGISTRATION_THEN_RESERVE};
 use crate::interface::slack::slack_client::modals;
 use crate::interface::slack::utility::extract_form_data;
 use crate::interface::slack::utility::user_feedback;
-use crate::interface::slack::views::modals::{registration, reserve};
+use crate::interface::slack::views::modals::registration;
 use slack_morphism::prelude::*;
 use tracing::{debug, error, info};
 
@@ -47,15 +48,8 @@ where
         let view_id = &view_submission.view.state_params.id;
         let next = match &registration_result {
             Ok(_) => {
-                info!("email address registered; continuing to the reservation form");
-                let config = app.resource_config();
-                reserve::create_reserve_modal(
-                    config,
-                    &reserve::ReserveModalParams {
-                        selected_server: config.servers.first().map(|s| s.name.as_str()),
-                        ..Default::default()
-                    },
-                )
+                info!("email address registered; continuing to the find-availability modal");
+                find_modal::initial_view(app).await
             }
             Err(e) => {
                 error!(error = %e, "registering the calendar access failed");

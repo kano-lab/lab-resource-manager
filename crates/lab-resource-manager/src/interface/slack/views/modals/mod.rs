@@ -10,10 +10,12 @@
 //!
 //! ## モジュール
 //!
+//! - `find`: 空きを探す画面と予約の確認画面（`/reserve`コマンドに対応）
 //! - `registration`: メールアドレス登録モーダル
 //! - `link_user`: ユーザーリンクモーダル（管理者用）
-//! - `reserve`: リソース予約モーダル（`/reserve`コマンドに対応）
+//! - `reserve`: 予約枠の変更モーダル
 
+pub mod find;
 pub mod link_user;
 pub mod registration;
 pub mod reserve;

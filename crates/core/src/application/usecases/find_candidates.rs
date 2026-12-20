@@ -1,7 +1,10 @@
 use crate::application::error::ApplicationError;
-use crate::domain::aggregates::reservation::value_objects::{GpuRequirement, ResourceCatalog};
+use crate::domain::aggregates::reservation::value_objects::{
+    GpuRequirement, ResourceCatalog, ResourceSelection,
+};
 use crate::domain::common::TimePeriod;
 use crate::domain::ports::repositories::ReservedSlotQuery;
+use crate::domain::read_models::ReservedSlotView;
 use crate::domain::services::reservation::candidate_search::{self, Candidate};
 use chrono::Duration;
 use std::sync::Arc;
@@ -43,11 +46,9 @@ impl<R: ReservedSlotQuery + ?Sized> FindCandidatesUseCase<R> {
         length: Duration,
         starts: &TimePeriod,
     ) -> Result<Vec<Candidate>, ApplicationError> {
-        if length <= Duration::zero() {
+        let Some(slots) = self.slots_for(length, starts).await? else {
             return Ok(Vec::new());
-        }
-        let reach = TimePeriod::new(starts.start(), starts.end() + length)?;
-        let slots = self.slots.find_slots_overlapping(&reach).await?;
+        };
         Ok(candidate_search::find_candidates(
             requirement,
             length,
@@ -55,6 +56,69 @@ impl<R: ReservedSlotQuery + ?Sized> FindCandidatesUseCase<R> {
             &self.catalog,
             &slots,
         ))
+    }
+
+    /// 選んだGPUの中から、いちばん早く始められる候補を探す
+    ///
+    /// # Arguments
+    /// `execute`の引数に加えて
+    /// * `selection` - 選んだGPU
+    ///
+    /// # Errors
+    /// - 選んだGPUが予約できるリソースの一覧に無い場合
+    /// - リポジトリエラー
+    pub async fn execute_among(
+        &self,
+        requirement: &GpuRequirement,
+        length: Duration,
+        starts: &TimePeriod,
+        selection: &ResourceSelection,
+    ) -> Result<Vec<Candidate>, ApplicationError> {
+        let devices = self.catalog.select(selection)?;
+        let Some(slots) = self.slots_for(length, starts).await? else {
+            return Ok(Vec::new());
+        };
+        Ok(candidate_search::find_candidates_among(
+            requirement,
+            length,
+            starts,
+            &self.catalog,
+            &slots,
+            &devices,
+        ))
+    }
+
+    /// 部屋ごとに、いちばん早く始められる候補を探す
+    ///
+    /// # Errors
+    /// - リポジトリエラー
+    pub async fn execute_rooms(
+        &self,
+        length: Duration,
+        starts: &TimePeriod,
+    ) -> Result<Vec<Candidate>, ApplicationError> {
+        let Some(slots) = self.slots_for(length, starts).await? else {
+            return Ok(Vec::new());
+        };
+        Ok(candidate_search::find_room_candidates(
+            length,
+            starts,
+            &self.catalog,
+            &slots,
+        ))
+    }
+
+    /// 候補を探すのに要る予約枠（長さが正でなければ`None`）
+    async fn slots_for(
+        &self,
+        length: Duration,
+        starts: &TimePeriod,
+    ) -> Result<Option<Vec<ReservedSlotView>>, ApplicationError> {
+        if length <= Duration::zero() {
+            return Ok(None);
+        }
+        let reach = TimePeriod::new(starts.start(), starts.end() + length)?;
+        Ok(Some(self.slots.find_slots_overlapping(&reach).await?))
     }
 }
 

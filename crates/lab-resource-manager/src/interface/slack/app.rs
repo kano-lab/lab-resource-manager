@@ -5,7 +5,7 @@
 use crate::application::idle_notice_log::IdleNoticeLog;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::infrastructure::config::ResourceConfig;
-use crate::interface::slack::constants::REGISTRATION_THEN_RESERVE;
+use crate::interface::slack::constants::{CALLBACK_FIND_CONFIRM, REGISTRATION_THEN_RESERVE};
 use crate::interface::slack::dependencies::{SlackRepositories, SlackUseCases};
 use crate::interface::slack::latency::{self, InteractionLatency};
 use crate::interface::slack::utility::{extract_form_data, user_feedback};
@@ -201,6 +201,18 @@ where
                     == Some(REGISTRATION_THEN_RESERVE)
         );
 
+        // 予約の確認画面は、送ったら「空きを探す」画面ごと閉じる。結果は本人に届ける
+        let closes_all = matches!(
+            &event,
+            SlackInteractionEvent::ViewSubmission(view_submission)
+                if matches!(
+                    &view_submission.view.view,
+                    SlackView::Modal(modal)
+                        if modal.callback_id.as_ref().map(|id| id.to_string()).as_deref()
+                            == Some(CALLBACK_FIND_CONFIRM)
+                )
+        );
+
         let app = state
             .read()
             .await
@@ -291,6 +303,11 @@ where
                 SlackViewSubmissionResponse::Update(SlackViewSubmissionUpdateResponse::new(
                     registration::registering(),
                 )),
+            ));
+        }
+        if closes_all {
+            return Ok(SlackInteractionResponse::ViewSubmission(
+                SlackViewSubmissionResponse::Clear(SlackViewSubmissionClearResponse::new()),
             ));
         }
         Ok(SlackInteractionResponse::Empty)
