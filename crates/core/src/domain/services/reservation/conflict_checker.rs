@@ -63,9 +63,9 @@ impl ResourceConflictChecker {
         Self::fail_on(resources, &blocking)
     }
 
-    /// 譲ってよい予約枠は譲ってもらう前提で、リソース競合をチェック
+    /// 譲渡可の予約枠は譲ってもらう前提で、リソース競合をチェック
     ///
-    /// 引数は[`Self::check_conflicts`]と同じ。譲ってよい予約枠は競合とせず、
+    /// 引数は[`Self::check_conflicts`]と同じ。譲渡可の予約枠は競合とせず、
     /// 重なるものを返す。呼び出し側は新しい予約を保存したあと、それぞれに時間を譲らせる。
     ///
     /// # Errors

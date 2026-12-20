@@ -242,6 +242,14 @@ where
                     )
                     .await?
                 }
+                id if id.starts_with(ACTION_CONFIRM_PREFIX) => {
+                    crate::interface::slack::block_actions::find_modal::handle_confirm(
+                        self,
+                        block_actions,
+                        action,
+                    )
+                    .await?
+                }
                 id if id.starts_with(ACTION_FIND_PREFIX) => {
                     crate::interface::slack::block_actions::find_modal::handle(
                         self,

@@ -1,28 +1,25 @@
 //! 「空きを探す」画面を組み立てる
+//!
+//! 条件の行は layout ブロックで「ラベル｜操作」と横に並べる。slack-morphism には layout の型が
+//! 無いので、画面は JSON で組み、`SlackView`に読み込む（型の無いブロックはそのまま送られる）。
 
 use super::candidates::{self, Found};
-use super::form::{Amount, FindForm, When};
-use super::form_update::{ANY_SERVER, LENGTH_OTHER, LENGTH_UNTIL, when_value};
+use super::form::{Amount, FindForm, Kind, When};
+use super::form_update::{
+    LENGTH_UNTIL, ROW_KIND, ROW_LENGTH, ROW_NVLINK, ROW_ROOM, ROW_SERVER, ROW_WHEN, ROW_YIELD,
+    when_value,
+};
 use crate::infrastructure::config::ResourceConfig;
 use crate::interface::slack::constants::*;
 use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, Utc};
+use serde_json::{Value, json};
 use slack_morphism::prelude::*;
 
-/// 「ほかの長さ」の選択肢（分、表示）
-const OTHER_LENGTHS: [(u32, &str); 10] = [
-    (30, "30分"),
-    (60, "1時間"),
-    (180, "3時間"),
-    (300, "5時間"),
-    (720, "12時間"),
-    (2880, "2日"),
-    (5760, "4日"),
-    (10080, "7日"),
-    (14400, "10日"),
-    (20160, "14日"),
+/// 「ほかの時間」の選択肢（分）
+const OTHER_LENGTHS: [u32; 13] = [
+    30, 60, 120, 180, 240, 360, 480, 720, 1440, 2880, 4320, 7200, 10080,
 ];
-
-const GPU_COUNTS: [u32; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+/// 「必要 VRAM 量から検索」の選択肢（GB）
 const MEMORY_GBS: [u32; 10] = [24, 48, 80, 96, 160, 192, 240, 320, 480, 640];
 
 /// 「空きを探す」画面
@@ -38,164 +35,311 @@ pub fn build(
     config: &ResourceConfig,
     now: DateTime<Utc>,
 ) -> SlackView {
-    let mut blocks = Vec::new();
-    blocks.extend(when_blocks(form, now));
-    blocks.extend(length_blocks(form, now));
-    blocks.extend(amount_blocks(form));
-    blocks.extend(detail_blocks(form, config));
-    blocks.push(SlackBlock::Divider(SlackDividerBlock::new()));
-    blocks.extend(candidates::blocks(found, config));
+    let mut blocks = vec![layout("検索の条件", condition_rows(form, config))];
+    blocks.extend(date_time_rows(form, now));
+    blocks.push(actions(
+        "find_details",
+        vec![button(
+            ACTION_FIND_DETAILS,
+            if form.details_open {
+                "▾ 詳細設定"
+            } else {
+                "▸ 詳細設定"
+            },
+            "",
+            false,
+        )],
+    ));
+    if form.details_open {
+        blocks.push(layout("詳細設定", detail_rows(form, config)));
+    }
+    blocks.push(json!({"type": "divider"}));
+    blocks.extend(
+        candidates::blocks(found, config)
+            .into_iter()
+            .map(|block| serde_json::to_value(block).unwrap_or(Value::Null)),
+    );
 
-    SlackView::Modal(
-        SlackModalView::new(pt!("空きを探す"), blocks)
-            .with_callback_id(CALLBACK_FIND.into())
-            .with_close(pt!("閉じる"))
-            .with_private_metadata(form.to_metadata()),
-    )
+    let mut modal = json!({
+        "type": "modal",
+        "callback_id": CALLBACK_FIND,
+        "title": plain("空きを探す"),
+        "close": plain("閉じる"),
+        "private_metadata": form.to_metadata(),
+        "blocks": blocks,
+    });
+    if form.has_number_input() {
+        modal["submit"] = plain("この条件で探す");
+    }
+    serde_json::from_value(modal).unwrap_or_else(|error| {
+        tracing::error!(%error, "the find-availability view could not be read back");
+        SlackView::Modal(SlackModalView::new(pt!("空きを探す"), Vec::new()))
+    })
 }
 
-fn label(text: &str) -> SlackBlock {
-    SlackBlock::Section(SlackSectionBlock::new().with_text(md!(format!("*{text}*"))))
+fn plain(text: &str) -> Value {
+    json!({"type": "plain_text", "text": text})
 }
 
-fn actions(block_id: &str, elements: Vec<SlackActionBlockElement>) -> SlackBlock {
-    SlackBlock::Actions(SlackActionsBlock::new(elements).with_block_id(block_id.into()))
+fn button(action_id: &str, text: &str, value: &str, selected: bool) -> Value {
+    let mut button =
+        json!({"type": "button", "action_id": action_id, "text": plain(text), "value": value});
+    if selected {
+        button["style"] = json!("primary");
+    }
+    button
 }
 
-fn choice(text: &str, value: &str) -> SlackBlockChoiceItem<SlackBlockText> {
-    SlackBlockChoiceItem::new(
-        SlackBlockText::Plain(pt!(text.to_string())),
-        value.to_string(),
-    )
-}
-
-fn plain_choice(text: &str, value: &str) -> SlackBlockChoiceItem<SlackBlockPlainTextOnly> {
-    SlackBlockChoiceItem::new(pt!(text.to_string()), value.to_string())
-}
-
-fn radio(
-    action_id: &str,
-    options: Vec<SlackBlockChoiceItem<SlackBlockText>>,
-    current: &str,
-) -> SlackActionBlockElement {
-    let initial = options
+/// 1行のボタン（行の接頭辞に番号を付けたアクションID、値は選んだもの）
+fn button_row(block_id: &str, row: &str, choices: &[(String, String)], current: &str) -> Value {
+    let buttons = choices
         .iter()
-        .find(|option| option.value == current)
-        .cloned();
-    let element = SlackBlockRadioButtonsElement::new(options).with_action_id(action_id.into());
-    let element = match initial {
-        Some(initial) => element.with_initial_option(initial),
-        None => element,
-    };
-    SlackActionBlockElement::RadioButtons(element)
+        .enumerate()
+        .map(|(i, (text, value))| button(&format!("{row}{i}"), text, value, value == current))
+        .collect();
+    actions(block_id, buttons)
+}
+
+fn actions(block_id: &str, elements: Vec<Value>) -> Value {
+    json!({"type": "actions", "block_id": block_id, "elements": elements})
 }
 
 fn select(
     action_id: &str,
     placeholder: &str,
-    options: Vec<SlackBlockChoiceItem<SlackBlockPlainTextOnly>>,
+    options: Vec<(String, String)>,
     current: Option<&str>,
-) -> SlackActionBlockElement {
-    let initial = current.and_then(|current| {
-        options
-            .iter()
-            .find(|option| option.value == current)
-            .cloned()
+) -> Value {
+    let option = |(text, value): &(String, String)| json!({"text": plain(text), "value": value});
+    let mut select = json!({
+        "type": "static_select",
+        "action_id": action_id,
+        "placeholder": plain(placeholder),
+        "options": options.iter().map(option).collect::<Vec<_>>(),
     });
-    let element = SlackBlockStaticSelectElement::new()
-        .with_action_id(action_id.into())
-        .with_placeholder(pt!(placeholder.to_string()))
-        .with_options(options);
-    let element = match initial {
-        Some(initial) => element.with_initial_option(initial),
-        None => element,
-    };
-    SlackActionBlockElement::StaticSelect(element)
-}
-
-fn when_blocks(form: &FindForm, now: DateTime<Utc>) -> Vec<SlackBlock> {
-    let options = vec![
-        choice("今から", "now"),
-        choice("30分後", "in30"),
-        choice("1時間後", "in60"),
-        choice("3時間後", "in180"),
-        choice("今日のうち", "today"),
-        choice("明日", "tomorrow"),
-        choice("日時を指定", "at"),
-    ];
-    let mut blocks = vec![
-        label("いつから"),
-        actions(
-            "find_when",
-            vec![radio(ACTION_FIND_WHEN, options, &when_value(form.when))],
-        ),
-    ];
-    if form.when == When::At {
-        blocks.push(date_time_selects(
-            "find_at",
-            (ACTION_FIND_AT_DAY, ACTION_FIND_AT_TIME),
-            (form.at_day, form.at_time),
-            now,
-        ));
+    if let Some(chosen) = current.and_then(|c| options.iter().find(|(_, value)| value == c)) {
+        select["initial_option"] = option(chosen);
     }
-    blocks
+    select
 }
 
-fn length_blocks(form: &FindForm, now: DateTime<Utc>) -> Vec<SlackBlock> {
-    let mut options: Vec<_> = form
+/// 数を入れる欄（Enter で知らせる）
+fn number_input(
+    block_id: &str,
+    action_id: &str,
+    label: &str,
+    max: u32,
+    initial: Option<u32>,
+) -> Value {
+    let mut element = json!({
+        "type": "number_input",
+        "action_id": action_id,
+        "is_decimal_allowed": false,
+        "min_value": "1",
+        "max_value": max.to_string(),
+        "dispatch_action_config": {"trigger_actions_on": ["on_enter_pressed"]},
+    });
+    if let Some(initial) = initial {
+        element["initial_value"] = json!(initial.to_string());
+    }
+    json!({
+        "type": "input", "block_id": block_id, "dispatch_action": true,
+        "label": plain(label), "element": element,
+    })
+}
+
+fn layout(label: &str, rows: Vec<Vec<(Value, &str)>>) -> Value {
+    let rows: Vec<Value> = rows
+        .into_iter()
+        .map(|items| {
+            let items: Vec<Value> = items
+                .into_iter()
+                .map(|(block, width)| json!({"block": block, "width": width}))
+                .collect();
+            json!({"items": items})
+        })
+        .collect();
+    json!({
+        "type": "layout", "label": label, "grid_lines": "rows", "rows": rows,
+        "fallback": [{"type": "section", "text": {"type": "mrkdwn", "text": format!("*{label}*（この Slack では表示できません）")}}],
+    })
+}
+
+fn label(text: &str) -> (Value, &'static str) {
+    (
+        json!({"type": "section", "text": {"type": "mrkdwn", "text": format!("*{text}*")}}),
+        "narrow",
+    )
+}
+
+fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
+    items
+        .iter()
+        .map(|(t, v)| (t.to_string(), v.to_string()))
+        .collect()
+}
+
+fn condition_rows(form: &FindForm, config: &ResourceConfig) -> Vec<Vec<(Value, &'static str)>> {
+    let kind = match form.kind {
+        Kind::Gpu => "gpu",
+        Kind::Room => "room",
+    };
+    let mut rows = vec![vec![
+        label("予約対象"),
+        (
+            button_row(
+                "find_kind",
+                ROW_KIND,
+                &pairs(&[("GPU", "gpu"), ("部屋", "room")]),
+                kind,
+            ),
+            "wide",
+        ),
+    ]];
+    match form.kind {
+        Kind::Gpu => rows.extend(gpu_rows(form, config)),
+        Kind::Room => rows.extend(room_rows(form, config)),
+    }
+    rows.push(vec![label("予約開始日時"), (when_row(form), "wide")]);
+    rows.push(vec![label("利用時間"), (length_row(form), "wide")]);
+    rows
+}
+
+fn gpu_rows(form: &FindForm, config: &ResourceConfig) -> Vec<Vec<(Value, &'static str)>> {
+    let mut servers = vec![("指定しない".to_string(), String::new())];
+    servers.extend(
+        config
+            .servers
+            .iter()
+            .map(|s| (s.name.clone(), s.name.clone())),
+    );
+    let current = form.server.clone().unwrap_or_default();
+    let max_devices = config
+        .servers
+        .iter()
+        .map(|s| s.devices.len() as u32)
+        .max()
+        .unwrap_or(1);
+    let (count, memory) = match form.amount {
+        Amount::Gpus(n) => (Some(n), None),
+        Amount::MemoryGb(gb) => (None, Some(gb.to_string())),
+    };
+    let memory_select = select(
+        ACTION_FIND_MEMORY,
+        "または 必要 VRAM 量から検索",
+        MEMORY_GBS
+            .iter()
+            .map(|gb| (format!("{gb}GB 以上"), gb.to_string()))
+            .collect(),
+        memory.as_deref(),
+    );
+    vec![
+        vec![
+            label("サーバー"),
+            (
+                button_row("find_server", ROW_SERVER, &servers, &current),
+                "wide",
+            ),
+        ],
+        vec![
+            label("必要な GPU"),
+            (
+                number_input("find_count", ACTION_FIND_COUNT, "台数", max_devices, count),
+                "standard",
+            ),
+            (actions("find_memory", vec![memory_select]), "standard"),
+        ],
+    ]
+}
+
+fn room_rows(form: &FindForm, config: &ResourceConfig) -> Vec<Vec<(Value, &'static str)>> {
+    let mut rooms = vec![("指定しない".to_string(), String::new())];
+    rooms.extend(
+        config
+            .rooms
+            .iter()
+            .map(|r| (r.name.clone(), r.name.clone())),
+    );
+    let current = form.room.clone().unwrap_or_default();
+    let mut rows = vec![vec![
+        label("部屋"),
+        (button_row("find_room", ROW_ROOM, &rooms, &current), "wide"),
+    ]];
+    if form.room.is_none() {
+        let max = config
+            .rooms
+            .iter()
+            .filter_map(|r| r.capacity)
+            .max()
+            .unwrap_or(100);
+        rows.push(vec![
+            label("利用人数"),
+            (
+                number_input("find_people", ACTION_FIND_PEOPLE, "人数", max, form.people),
+                "wide",
+            ),
+        ]);
+    }
+    rows
+}
+
+fn when_row(form: &FindForm) -> Value {
+    let choices = pairs(&[
+        ("今から", "now"),
+        ("30分後", "in30"),
+        ("1時間後", "in60"),
+        ("3時間後", "in180"),
+        ("今日", "today"),
+        ("明日", "tomorrow"),
+        ("日時を指定", "at"),
+    ]);
+    button_row("find_when", ROW_WHEN, &choices, &when_value(form.when))
+}
+
+fn length_row(form: &FindForm) -> Value {
+    let current = form
+        .length_minutes
+        .map(|m| m.to_string())
+        .unwrap_or_else(|| LENGTH_UNTIL.to_string());
+    let mut elements: Vec<Value> = form
         .length_steps
         .iter()
-        .map(|minutes| choice(&length_label(*minutes), &minutes.to_string()))
+        .enumerate()
+        .map(|(i, m)| {
+            button(
+                &format!("{ROW_LENGTH}{i}"),
+                &length_label(*m),
+                &m.to_string(),
+                m.to_string() == current,
+            )
+        })
         .collect();
-    options.push(choice("ほかの長さ", LENGTH_OTHER));
-    options.push(choice("終了日時を指定", LENGTH_UNTIL));
-    let current = match form.length_minutes {
-        None => LENGTH_UNTIL.to_string(),
-        Some(minutes) if form.length_other || !form.length_steps.contains(&minutes) => {
-            LENGTH_OTHER.to_string()
-        }
-        Some(minutes) => minutes.to_string(),
-    };
-    let mut blocks = vec![
-        label("長さ"),
-        actions(
-            "find_length",
-            vec![radio(ACTION_FIND_LENGTH, options, &current)],
-        ),
-    ];
-    if form.length_other
-        || form
-            .length_minutes
-            .is_some_and(|m| !form.length_steps.contains(&m))
-    {
-        let options = OTHER_LENGTHS
-            .iter()
-            .map(|(minutes, text)| plain_choice(text, &minutes.to_string()))
-            .collect();
-        let current = form.length_minutes.map(|minutes| minutes.to_string());
-        blocks.push(actions(
-            "find_length_other",
-            vec![select(
-                ACTION_FIND_LENGTH_OTHER,
-                "長さを選ぶ",
-                options,
-                current.as_deref(),
-            )],
-        ));
-    }
-    if form.length_minutes.is_none() {
-        blocks.push(date_time_selects(
-            "find_until",
-            (ACTION_FIND_UNTIL_DAY, ACTION_FIND_UNTIL_TIME),
-            (form.until_day, form.until_time),
-            now,
-        ));
-    }
-    blocks
+    let others: Vec<(String, String)> = OTHER_LENGTHS
+        .iter()
+        .filter(|m| !form.length_steps.contains(m))
+        .map(|m| (length_label(*m), m.to_string()))
+        .collect();
+    let chosen_other = form
+        .length_minutes
+        .filter(|m| !form.length_steps.contains(m))
+        .map(|m| m.to_string());
+    elements.push(select(
+        ACTION_FIND_LENGTH_OTHER,
+        "ほかの時間",
+        others,
+        chosen_other.as_deref(),
+    ));
+    elements.push(button(
+        &format!("{ROW_LENGTH}until"),
+        "終了日時を指定",
+        LENGTH_UNTIL,
+        form.length_minutes.is_none(),
+    ));
+    actions("find_len", elements)
 }
 
-/// 長さの表示（例: "30分"、"2時間"、"3日"）
-fn length_label(minutes: u32) -> String {
+/// 利用時間の表示（例: "30分"、"2時間"、"3日"）
+pub fn length_label(minutes: u32) -> String {
     match minutes {
         m if m < 60 => format!("{m}分"),
         m if m % (24 * 60) == 0 => format!("{}日", m / (24 * 60)),
@@ -204,178 +348,118 @@ fn length_label(minutes: u32) -> String {
     }
 }
 
-fn amount_blocks(form: &FindForm) -> Vec<SlackBlock> {
-    let options = vec![
-        choice("GPU の台数", "gpus"),
-        choice("GPU メモリの合計", "memory"),
-        choice("部屋", "room"),
-    ];
-    let current = match form.amount {
-        Amount::Gpus(_) => "gpus",
-        Amount::MemoryGb(_) => "memory",
-        Amount::Room => "room",
-    };
-    let mut blocks = vec![
-        label("どれだけ"),
-        actions(
-            "find_amount",
-            vec![radio(ACTION_FIND_AMOUNT, options, current)],
-        ),
-    ];
-    let amount_select = match form.amount {
-        Amount::Gpus(count) => Some(select(
-            ACTION_FIND_COUNT,
-            "台数",
-            GPU_COUNTS
-                .iter()
-                .map(|n| plain_choice(&format!("{n}台"), &n.to_string()))
-                .collect(),
-            Some(&count.to_string()),
-        )),
-        Amount::MemoryGb(gb) => Some(select(
-            ACTION_FIND_MEMORY,
-            "合計",
-            MEMORY_GBS
-                .iter()
-                .map(|n| plain_choice(&format!("{n}GB 以上"), &n.to_string()))
-                .collect(),
-            Some(&gb.to_string()),
-        )),
-        Amount::Room => None,
-    };
-    // 種類ごとにブロックを分ける。同じIDのまま中身を変えると、Slackが前の選択を残すことがある
-    let block_id = match form.amount {
-        Amount::Gpus(_) => "find_amount_gpus",
-        _ => "find_amount_memory",
-    };
-    blocks.extend(amount_select.map(|element| actions(block_id, vec![element])));
-    blocks
+/// 日時を指定するときの、日と時刻を選ぶ行
+fn date_time_rows(form: &FindForm, now: DateTime<Utc>) -> Vec<Value> {
+    let mut rows = Vec::new();
+    if form.when == When::At {
+        rows.push(date_time_selects(
+            "find_at",
+            "開始",
+            (ACTION_FIND_AT_DAY, ACTION_FIND_AT_TIME),
+            (form.at_day, form.at_time),
+            now,
+        ));
+    }
+    if form.length_minutes.is_none() {
+        rows.push(date_time_selects(
+            "find_until",
+            "終了",
+            (ACTION_FIND_UNTIL_DAY, ACTION_FIND_UNTIL_TIME),
+            (form.until_day, form.until_time),
+            now,
+        ));
+    }
+    rows
 }
 
-fn detail_blocks(form: &FindForm, config: &ResourceConfig) -> Vec<SlackBlock> {
-    if form.amount == Amount::Room {
-        return Vec::new();
-    }
-    let toggle_text = if form.details_open {
-        "▾ 条件を細かく（閉じる）"
-    } else {
-        "▸ 条件を細かく（サーバーを絞る・GPU を選ぶ・NVLink）"
-    };
-    let mut blocks = vec![actions(
-        "find_details",
-        vec![SlackActionBlockElement::Button(
-            SlackBlockButtonElement::new(pt!(toggle_text.to_string()))
-                .with_action_id(ACTION_FIND_DETAILS.into()),
-        )],
-    )];
-    if !form.details_open {
-        return blocks;
-    }
-    let mut servers = vec![plain_choice("どのサーバーでも", ANY_SERVER)];
-    servers.extend(
-        config
-            .servers
-            .iter()
-            .map(|server| plain_choice(&server.name, &server.name)),
-    );
-    let current = form.server.as_deref().unwrap_or(ANY_SERVER);
-    let mut elements = vec![select(
-        ACTION_FIND_SERVER,
-        "サーバー",
-        servers,
-        Some(current),
-    )];
-    let nvlink = choice("NVLink でつながった GPU", "yes");
-    let nvlink_box = SlackBlockCheckboxesElement::new(vec![nvlink.clone()])
-        .with_action_id(ACTION_FIND_NVLINK.into());
-    let nvlink_box = if form.needs_nvlink {
-        nvlink_box.with_initial_options(vec![nvlink])
-    } else {
-        nvlink_box
-    };
-    elements.push(SlackActionBlockElement::Checkboxes(nvlink_box));
-    blocks.push(actions("find_scope", elements));
-    if let Some(server) = form
-        .server
-        .as_ref()
-        .and_then(|name| config.get_server(name))
-    {
-        blocks.push(device_checkboxes(server, &form.devices));
-    }
-    blocks
-}
-
-fn device_checkboxes(
-    server: &crate::infrastructure::config::resource_config::ServerConfig,
-    chosen: &[u32],
-) -> SlackBlock {
-    let options: Vec<_> = server
-        .devices
-        .iter()
-        .map(|device| {
-            let memory = device
-                .memory_gb
-                .map(|gb| format!(" {gb}GB"))
-                .unwrap_or_default();
-            choice(
-                &format!("GPU{} {}{memory}", device.id, device.model),
-                &device.id.to_string(),
-            )
-        })
-        .collect();
-    let initial: Vec<_> = options
-        .iter()
-        .filter(|option| chosen.iter().any(|id| id.to_string() == option.value))
-        .cloned()
-        .collect();
-    let element =
-        SlackBlockCheckboxesElement::new(options).with_action_id(ACTION_FIND_DEVICES.into());
-    let element = if initial.is_empty() {
-        element
-    } else {
-        element.with_initial_options(initial)
-    };
-    actions(
-        "find_devices",
-        vec![SlackActionBlockElement::Checkboxes(element)],
-    )
-}
-
-/// 日と時刻（30分刻み）を選ぶ2つのセレクトメニュー
 fn date_time_selects(
     block_id: &str,
+    what: &str,
     (day_action, time_action): (&str, &str),
     (day, time): (Option<NaiveDate>, Option<NaiveTime>),
     now: DateTime<Utc>,
-) -> SlackBlock {
+) -> Value {
     let today = now.with_timezone(&Local).date_naive();
     let days = (0..30)
         .map(|offset| today + Duration::days(offset))
         .map(|d| {
-            plain_choice(
-                &d.format("%-m/%-d").to_string(),
-                &d.format("%Y-%m-%d").to_string(),
+            (
+                d.format("%-m/%-d").to_string(),
+                d.format("%Y-%m-%d").to_string(),
             )
         })
         .collect();
     let times = (0..48)
         .filter_map(|half| NaiveTime::from_hms_opt(half / 2, (half % 2) * 30, 0))
-        .map(|t| {
-            plain_choice(
-                &t.format("%H:%M").to_string(),
-                &t.format("%H:%M").to_string(),
-            )
-        })
+        .map(|t| (t.format("%H:%M").to_string(), t.format("%H:%M").to_string()))
         .collect();
     let day = day.map(|d| d.format("%Y-%m-%d").to_string());
     let time = time.map(|t| t.format("%H:%M").to_string());
     actions(
         block_id,
         vec![
-            select(day_action, "日", days, day.as_deref()),
-            select(time_action, "時刻", times, time.as_deref()),
+            select(day_action, &format!("{what}日"), days, day.as_deref()),
+            select(time_action, &format!("{what}時刻"), times, time.as_deref()),
         ],
     )
+}
+
+fn detail_rows(form: &FindForm, config: &ResourceConfig) -> Vec<Vec<(Value, &'static str)>> {
+    let yield_row = button_row(
+        "find_yield",
+        ROW_YIELD,
+        &pairs(&[("重なってもよい", "ok"), ("避ける", "avoid")]),
+        if form.avoid_yieldable { "avoid" } else { "ok" },
+    );
+    if form.kind == Kind::Room {
+        return vec![vec![label("譲渡可の予約"), (yield_row, "wide")]];
+    }
+    let nvlink_row = button_row(
+        "find_nvlink",
+        ROW_NVLINK,
+        &pairs(&[("考慮する", "prefer"), ("必須", "require")]),
+        if form.nvlink_required {
+            "require"
+        } else {
+            "prefer"
+        },
+    );
+    vec![
+        vec![label("NVLink"), (nvlink_row, "wide")],
+        vec![label("譲渡可の予約"), (yield_row, "wide")],
+        vec![label("GPU を選ぶ"), (device_choice(form, config), "wide")],
+    ]
+}
+
+fn device_choice(form: &FindForm, config: &ResourceConfig) -> Value {
+    let Some(server) = form
+        .server
+        .as_ref()
+        .and_then(|name| config.get_server(name))
+    else {
+        return json!({"type": "context", "elements": [{"type": "mrkdwn", "text": "サーバーを指定すると、使う GPU を1台ずつ選べます"}]});
+    };
+    let option = |id: u32, model: &str, memory: Option<u32>| {
+        let memory = memory.map(|gb| format!(" {gb}GB")).unwrap_or_default();
+        json!({"text": plain(&format!("GPU{id} {model}{memory}")), "value": id.to_string()})
+    };
+    let options: Vec<Value> = server
+        .devices
+        .iter()
+        .map(|d| option(d.id, &d.model, d.memory_gb))
+        .collect();
+    let initial: Vec<Value> = server
+        .devices
+        .iter()
+        .filter(|d| form.devices.contains(&d.id))
+        .map(|d| option(d.id, &d.model, d.memory_gb))
+        .collect();
+    let mut checkboxes =
+        json!({"type": "checkboxes", "action_id": ACTION_FIND_DEVICES, "options": options});
+    if !initial.is_empty() {
+        checkboxes["initial_options"] = json!(initial);
+    }
+    actions("find_devices", vec![checkboxes])
 }
 
 #[cfg(test)]

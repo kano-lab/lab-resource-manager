@@ -109,10 +109,7 @@ async fn sharing_is_written_and_read_back() {
         .description
         .clone()
         .unwrap();
-    assert!(
-        description.contains("他の人の利用: 譲ってよい"),
-        "{description}"
-    );
+    assert!(description.contains("占有設定: 譲渡可"), "{description}");
 }
 
 #[tokio::test]

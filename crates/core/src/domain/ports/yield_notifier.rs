@@ -6,7 +6,7 @@ use crate::domain::common::{EmailAddress, TimePeriod};
 use crate::domain::ports::notifier::NotificationError;
 use async_trait::async_trait;
 
-/// 譲ってよい予約が、他の人の予約に時間を譲ったこと
+/// 譲渡可の予約が、他の人の予約に時間を譲ったこと
 ///
 /// 元の予約者は、知らないうちに予約が短くなっている。何がどれだけ短くなったかと、
 /// 同じ条件で探し直すための手がかり（求めた条件）を添えて知らせる。

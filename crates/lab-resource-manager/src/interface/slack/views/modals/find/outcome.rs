@@ -37,16 +37,16 @@ pub fn result(message: &str) -> SlackView {
 /// 先に別の予約が入ったときの画面。閉じずに、近い候補を出す
 ///
 /// 候補の予約ボタンは「空きを探す」画面と同じで、この画面を確認画面に書き換える。
-/// 「戻る」で「空きを探す」画面に戻り、条件を変えられる。
+/// 「条件を変える」で「空きを探す」画面に戻る。
 pub fn alternatives(
     conflict: &str,
     form: &FindForm,
     found: &Found,
     config: &ResourceConfig,
 ) -> SlackView {
-    let mut blocks = vec![SlackBlock::Section(
-        SlackSectionBlock::new()
-            .with_text(md!(format!("⚠️ 直前に別の予約が入りました\n\n{conflict}"))),
+    let mut blocks = vec![SlackBlock::Alert(
+        SlackAlertBlock::new(md!(format!("直前に別の予約が入りました\n{conflict}")))
+            .with_level(SlackAlertLevel::Warning),
     )];
     blocks.extend(candidates::blocks(found, config));
     SlackView::Modal(
@@ -87,7 +87,7 @@ mod tests {
         let view = alternatives(
             "bob さんの予約",
             &form,
-            &Found::Candidates(Vec::new()),
+            &Found::Candidates(Vec::new(), Default::default()),
             &config,
         );
 

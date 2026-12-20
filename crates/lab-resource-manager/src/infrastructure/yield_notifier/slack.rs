@@ -69,7 +69,7 @@ fn yield_text(notice: &YieldNotice, taker: &str) -> String {
         .map(|requirement| format!("\n🔎 予約したときの条件: {requirement}"))
         .unwrap_or_default();
     format!(
-        "🔁 {taker}さんが重ねて予約したので、譲ってよい予約から {} を譲りました\n\n💻 {}\n📅 元の予約: {}\n{outcome}{requirement}",
+        "🔁 {taker}さんが重ねて予約したので、譲渡可の予約から {} を譲りました\n\n💻 {}\n📅 元の予約: {}\n{outcome}{requirement}",
         period_text(&notice.taken),
         format_resources_styled(&notice.resources, ResourceStyle::Full),
         period_text(notice.yielded.original()),

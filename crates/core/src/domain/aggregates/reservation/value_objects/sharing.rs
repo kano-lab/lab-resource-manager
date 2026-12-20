@@ -8,21 +8,21 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Sharing {
-    /// 使わせない。重ねて予約できない
+    /// 占有。重ねて予約できない
     #[default]
     Exclusive,
-    /// 一緒に使ってよい。同じく一緒に使ってよい予約となら重なってよい
+    /// 共有。同じく共有予約となら重なってよい
     Shared,
-    /// 譲ってよい。他の人が重ねて予約すると、重なった時間を譲る
+    /// 譲渡可。他の人が重ねて予約すると、重なった時間を譲る
     Yieldable,
 }
 
 impl Sharing {
     /// この予約に、`newcomer`の予約が同じリソースで重なってよいか
     ///
-    /// 一緒に使うのは、どちらも一緒に使ってよいと決めたときだけである。後から来た人が
-    /// 使わせないと決めても、先にいる人を追い出すことはできないためである。
-    /// 譲ってよい予約に重ねたときは、重なった時間を譲ることで重なりが解ける
+    /// 一緒に使うのは、どちらも共有と決めたときだけである。後から来た人が
+    /// 占有と決めても、先にいる人を追い出すことはできないためである。
+    /// 譲渡可の予約に重ねたときは、重なった時間を譲ることで重なりが解ける
     /// （[`Self::yields_to_others`]）。
     pub fn admits(self, newcomer: Sharing) -> bool {
         matches!((self, newcomer), (Self::Shared, Self::Shared))
@@ -37,9 +37,9 @@ impl Sharing {
 impl fmt::Display for Sharing {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
-            Self::Exclusive => "使わせない",
-            Self::Shared => "一緒に使ってよい",
-            Self::Yieldable => "譲ってよい",
+            Self::Exclusive => "占有",
+            Self::Shared => "共有",
+            Self::Yieldable => "譲渡可",
         };
         f.write_str(text)
     }

@@ -1,7 +1,7 @@
 // 予約の流れ（/reserve から結果まで）を、1人の利用者と2台の GPU、1つの時間帯に絞って表す状態機械。
 //
 // FIXED = false は以前のフォーム: 利用者がリソースと時間を決めて送り、送った後で重なりを知る。
-// FIXED = true は「空きを探す」の流れ（#231〜#234）: 空いている（または譲ってよい）候補だけを並べ、
+// FIXED = true は「空きを探す」の流れ（#231〜#234）: 空いている（または譲渡可の予約と重なる）候補だけを並べ、
 // 確認画面を送ったら「予約しています」を出し、結果か代わりの候補に書き換える。
 // 同じ約束（不変条件）を両方に当てて比べる。
 //
@@ -45,11 +45,11 @@ module find_flow {
   var outcome: Outcome          // 直前の送信の結果
   var results: int              // 直前の送信について届いた結果の数
   var resultHasDetails: bool    // 届いた結果に予約の詳細があるか
-  var yielded: int              // 譲ってよい予約が時間を譲った回数
+  var yielded: int              // 譲渡可の予約が時間を譲った回数
   var yieldNotices: int         // 元の予約者への知らせの数
   var buttonsOnMine: bool       // 自分の予約の通知に押せるボタンが付いているか
 
-  // 写しで空いている（または譲ってよい）GPU
+  // 写しで空いている（または譲渡可の予約と重なる）GPU
   def availableIn(m: Gpu -> Holder): Set[Gpu] =
     GPUS.filter(g => m.get(g) == Nobody or m.get(g) == OtherYieldable)
 
@@ -213,7 +213,7 @@ module find_flow {
     otherBooks, refreshView, cancelMine, close,
   }
 
-  // ① 並べる候補は、並べたときの写しで空いている（または譲ってよい）
+  // ① 並べる候補は、並べたときの写しで空いている（または譲渡可の予約と重なる）
   val candidatesAreAvailable =
     (screen == Find or screen == Alternatives) implies shown.subseteq(availableIn(viewWhenShown))
 
@@ -227,7 +227,7 @@ module find_flow {
     (outcome == Refused and screen != Closed and screen != Find and screen != Confirm and screen != Pending)
       implies screen == Alternatives
 
-  // ④ 譲ってよい予約から時間を譲ってもらったら、元の予約者に必ず知らせる
+  // ④ 譲渡可の予約から時間を譲ってもらったら、元の予約者に必ず知らせる
   val yieldIsAlwaysNotified = yielded == yieldNotices
 
   // ⑤ 結果は1回だけ。予約できたら詳細つき

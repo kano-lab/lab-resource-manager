@@ -3,8 +3,9 @@
 //! Slackはモーダルの中の操作を、変えた欄の値だけで知らせてくる。画面全体の入力は
 //! モーダルの`private_metadata`にJSONで持ち、操作のたびに変えた欄だけを反映する。
 
+use crate::application::usecases::CandidateFilter;
 use crate::domain::aggregates::reservation::value_objects::{
-    GpuAmount, GpuMemory, GpuRequirement, ResourceSelection,
+    GpuAmount, GpuMemory, GpuRequirement, NvlinkPreference, ResourceSelection,
 };
 use crate::domain::common::TimePeriod;
 use crate::domain::services::reservation::length_suggestions;
@@ -15,7 +16,18 @@ use std::num::NonZeroU32;
 /// どこまで先まで探すか
 const SEARCH_HORIZON_DAYS: i64 = 14;
 
-/// いつから使うか
+/// 予約対象
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// GPU
+    #[default]
+    Gpu,
+    /// 部屋
+    Room,
+}
+
+/// 予約開始日時
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum When {
@@ -32,16 +44,14 @@ pub enum When {
     At,
 }
 
-/// どれだけ使うか
+/// 必要な GPU
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Amount {
-    /// GPUの台数
+    /// 台数
     Gpus(u32),
-    /// GPUメモリの合計（GB）
+    /// VRAM の合計（GB）
     MemoryGb(u32),
-    /// 部屋
-    Room,
 }
 
 impl Default for Amount {
@@ -52,53 +62,61 @@ impl Default for Amount {
 
 /// 「空きを探す」画面の入力
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct FindForm {
-    /// いつから
+    /// 予約対象
+    pub kind: Kind,
+    /// 予約開始日時
     pub when: When,
     /// `When::At`の日
     pub at_day: Option<NaiveDate>,
     /// `When::At`の時刻
     pub at_time: Option<NaiveTime>,
-    /// 長さ（分）。`None`なら終了日時を指定する
+    /// 利用時間（分）。`None`なら終了日時を指定する
     pub length_minutes: Option<u32>,
-    /// 長さを「ほかの長さ」から選んでいるか
-    #[serde(default)]
-    pub length_other: bool,
-    /// 長さの主な選択肢（分、短い順）。開いたときに最近の予約の長さから作る
-    #[serde(default = "default_length_steps")]
+    /// 利用時間のボタン（分、短い順）。開いたときに最近の予約の長さから作る
     pub length_steps: Vec<u32>,
     /// 終了日時を指定するときの日
     pub until_day: Option<NaiveDate>,
     /// 終了日時を指定するときの時刻
     pub until_time: Option<NaiveTime>,
-    /// どれだけ
-    pub amount: Amount,
-    /// 「条件を細かく」を開いているか
-    pub details_open: bool,
-    /// サーバーを絞る
+    /// サーバーを絞る（GPU）
     pub server: Option<String>,
-    /// GPUを個別に選ぶ（`server`のデバイス番号）
+    /// 必要な GPU
+    pub amount: Amount,
+    /// GPU を1台ずつ選ぶ（`server`のデバイス番号）
     pub devices: Vec<u32>,
-    /// NVLinkでつながったGPUが要るか
-    pub needs_nvlink: bool,
+    /// 部屋を選ぶ（`None`なら利用人数で探す）
+    pub room: Option<String>,
+    /// 利用人数（部屋）
+    pub people: Option<u32>,
+    /// 詳細設定を開いているか
+    pub details_open: bool,
+    /// NVLink でつながった GPU を必須にするか（偽なら考慮するだけ）
+    pub nvlink_required: bool,
+    /// 譲渡可の予約と重なる候補を避けるか
+    pub avoid_yieldable: bool,
 }
 
 impl Default for FindForm {
     fn default() -> Self {
         Self {
+            kind: Kind::Gpu,
             when: When::Now,
             at_day: None,
             at_time: None,
             length_minutes: Some(120),
-            length_other: false,
             length_steps: default_length_steps(),
             until_day: None,
             until_time: None,
-            amount: Amount::default(),
-            details_open: false,
             server: None,
+            amount: Amount::default(),
             devices: Vec::new(),
-            needs_nvlink: false,
+            room: None,
+            people: None,
+            details_open: false,
+            nvlink_required: false,
+            avoid_yieldable: false,
         }
     }
 }
@@ -110,23 +128,25 @@ pub enum FindQuery {
     Gpus {
         /// 求める条件
         requirement: GpuRequirement,
-        /// 個別に選んだGPU（選んでいなければ`None`）
-        among: Option<ResourceSelection>,
-        /// 長さ
+        /// 絞り方（GPU を1台ずつ選んだとき、譲渡可を避けるとき）
+        filter: CandidateFilter,
+        /// 利用時間
         length: Duration,
         /// 始めてよい範囲
         starts: TimePeriod,
     },
     /// 部屋を探す
     Rooms {
-        /// 長さ
+        /// 絞り方（部屋を選んだとき、利用人数、譲渡可を避けるとき）
+        filter: CandidateFilter,
+        /// 利用時間
         length: Duration,
         /// 始めてよい範囲
         starts: TimePeriod,
     },
 }
 
-/// 何も分からないときの長さの選択肢（分）
+/// 何も分からないときの利用時間のボタン（分）
 fn default_length_steps() -> Vec<u32> {
     length_suggestions::default_lengths()
         .iter()
@@ -135,7 +155,7 @@ fn default_length_steps() -> Vec<u32> {
 }
 
 impl FindForm {
-    /// 長さの選択肢を持たせた入力。長さは選択肢の真ん中を選んでおく
+    /// 利用時間のボタンを持たせた入力。利用時間はボタンの真ん中を選んでおく
     pub fn with_length_steps(lengths: &[Duration]) -> Self {
         let steps: Vec<u32> = lengths
             .iter()
@@ -164,6 +184,14 @@ impl FindForm {
         serde_json::to_string(self).unwrap_or_default()
     }
 
+    /// 数を入れる欄があるか（あればモーダルに送信ボタンが要る）
+    pub fn has_number_input(&self) -> bool {
+        match self.kind {
+            Kind::Gpu => true,
+            Kind::Room => self.room.is_none(),
+        }
+    }
+
     /// 検索を組み立てる。まだ組み立てられない入力（日時の指定が途中など）なら`Err`で理由を返す
     pub fn query(&self, now: DateTime<Utc>) -> Result<FindQuery, &'static str> {
         let starts = self.starts(now)?;
@@ -181,15 +209,37 @@ impl FindForm {
         } else {
             starts
         };
-        match self.amount {
-            Amount::Room => Ok(FindQuery::Rooms { length, starts }),
-            amount => Ok(FindQuery::Gpus {
-                requirement: self.requirement(amount)?,
-                among: self.among(),
+        match self.kind {
+            Kind::Room => Ok(FindQuery::Rooms {
+                filter: CandidateFilter::new(
+                    self.room.clone().map(ResourceSelection::room),
+                    self.avoid_yieldable,
+                )
+                .with_people(if self.room.is_none() {
+                    self.people
+                } else {
+                    None
+                }),
+                length,
+                starts,
+            }),
+            Kind::Gpu => Ok(FindQuery::Gpus {
+                requirement: self.requirement()?,
+                filter: CandidateFilter::new(self.among(), self.avoid_yieldable),
                 length,
                 starts,
             }),
         }
+    }
+
+    /// 予約に残す条件
+    ///
+    /// 部屋や、GPUを1台ずつ選んだときは、条件ではなく選んだものを予約するので`None`。
+    pub fn requirement_to_keep(&self) -> Option<GpuRequirement> {
+        if self.kind == Kind::Room || self.among().is_some() {
+            return None;
+        }
+        self.requirement().ok()
     }
 
     /// 始めてよい範囲
@@ -221,31 +271,21 @@ impl FindForm {
         )
     }
 
-    /// 予約に残す条件
-    ///
-    /// 部屋や、GPUを個別に選んだときは、条件ではなく選んだものを予約するので`None`。
-    pub fn requirement_to_keep(&self) -> Option<GpuRequirement> {
-        if self.among().is_some() {
-            return None;
-        }
-        self.requirement(self.amount).ok()
-    }
-
-    fn requirement(&self, amount: Amount) -> Result<GpuRequirement, &'static str> {
-        let amount = match amount {
+    fn requirement(&self) -> Result<GpuRequirement, &'static str> {
+        let amount = match self.amount {
             Amount::Gpus(count) => {
                 GpuAmount::Count(NonZeroU32::new(count).ok_or("台数は1以上にしてください")?)
             }
             Amount::MemoryGb(gb) => GpuAmount::TotalMemory(
-                GpuMemory::from_gb(gb).ok_or("メモリは1GB以上にしてください")?,
+                GpuMemory::from_gb(gb).ok_or("VRAM は1GB以上にしてください")?,
             ),
-            Amount::Room => return Err("部屋はGPUの条件になりません"),
         };
-        Ok(GpuRequirement::new(
-            self.server.clone(),
-            amount,
-            self.needs_nvlink,
-        ))
+        let nvlink = if self.nvlink_required {
+            NvlinkPreference::Require
+        } else {
+            NvlinkPreference::Prefer
+        };
+        Ok(GpuRequirement::new(self.server.clone(), amount, false).with_nvlink(nvlink))
     }
 
     fn among(&self) -> Option<ResourceSelection> {

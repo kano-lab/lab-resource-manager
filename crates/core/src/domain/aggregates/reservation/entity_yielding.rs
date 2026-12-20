@@ -1,4 +1,4 @@
-//! 譲ってよい予約から、重なった時間を譲る
+//! 譲渡可の予約から、重なった時間を譲る
 
 use super::{Reservation, ReservationStatus, Schedule};
 use crate::domain::aggregates::reservation::errors::ReservationError;
@@ -35,16 +35,16 @@ impl YieldedTime {
 }
 
 impl Reservation {
-    /// 譲ってよい予約枠から、`taken`と重なる時間を譲る
+    /// 譲渡可の予約枠から、`taken`と重なる時間を譲る
     ///
-    /// 誰が譲らせるかは問わない。譲ってよいと決めたのは予約者自身だからである。
+    /// 誰が譲らせるかは問わない。譲渡可と決めたのは予約者自身だからである。
     /// この予約枠に残すのは、重なりより前の部分があればそれ、無ければ後ろの部分である。
     /// 真ん中を譲ったときは、後ろの部分を[`YieldedTime::split_off`]として返す。
     /// 予約枠は予約の中の1つの回なので、ここでは2つに分けない。
     /// 何も残らなければ予約枠をキャンセルする（単発予約なら予約もキャンセル済みになる）。
     ///
     /// # Errors
-    /// - 譲ってよい予約でない場合、`ReservationError::NotYieldable`
+    /// - 譲渡可の予約でない場合、`ReservationError::NotYieldable`
     /// - キャンセル済みの場合、`ReservationError::AlreadyCancelled`
     /// - 予約枠が無い場合、`ReservationError::NoSuchSlot`
     pub fn yield_slot(

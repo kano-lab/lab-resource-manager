@@ -1,13 +1,15 @@
-//! 「空きを探す」画面の操作
+//! 「空きを探す」画面と確認画面の操作
 //!
 //! 入力を変えたら候補を探し直して画面を書き換え、候補の予約ボタンなら確認画面を重ねる。
+//! 確認画面の占有設定のボタンは、確認画面を書き換える。
 
 use crate::domain::common::EmailAddress;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
+use crate::domain::services::reservation::Candidate;
 use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::constants::*;
 use crate::interface::slack::slack_client::modals;
-use crate::interface::slack::utility::user_resolver;
+use crate::interface::slack::utility::{extract_form_data, user_resolver};
 use crate::interface::slack::views::modals::find::candidates::{CandidatePayload, Found};
 use crate::interface::slack::views::modals::find::confirm::{self, ConfirmMetadata};
 use crate::interface::slack::views::modals::find::form::{FindForm, FindQuery};
@@ -15,6 +17,7 @@ use crate::interface::slack::views::modals::find::form_update::{self, Changed};
 use crate::interface::slack::views::modals::find::view;
 use chrono::Utc;
 use slack_morphism::prelude::*;
+use std::collections::HashMap;
 use tracing::{debug, warn};
 
 /// 「空きを探す」画面の操作を処理する
@@ -47,11 +50,10 @@ where
             .flatten()
             .map(|o| o.value.as_str())
             .collect(),
+        value: action.value.as_deref(),
     };
     let form = form_update::apply(form, &action_id, &changed);
-    let now = Utc::now();
-    let found = search(app, &form, now).await;
-    let updated = view::build(&form, &found, app.resource_config(), now);
+    let updated = refreshed_view(app, &form).await;
     debug!(action_id = %action_id, "refreshing the find-availability modal");
     modals::update_if_unchanged(
         app.slack_client(),
@@ -63,9 +65,76 @@ where
     .await
 }
 
+/// 「この条件で探す」（台数・人数を入れて送った）とき、入れた数で探し直した画面
+///
+/// 送信への応答で画面を書き換えるので、Slack への応答に間に合うよう、写しだけで探す。
+pub async fn refresh_from_submission<R>(
+    app: &SlackApp<R>,
+    view_submission: &SlackInteractionViewSubmissionEvent,
+) -> SlackView
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let metadata = extract_form_data::get_private_metadata(view_submission);
+    let mut form = FindForm::from_metadata(metadata.as_deref());
+    for action_id in [ACTION_FIND_COUNT, ACTION_FIND_PEOPLE] {
+        if let Some(value) = extract_form_data::get_plain_text_input(view_submission, action_id) {
+            let changed = Changed {
+                value: Some(&value),
+                ..Changed::default()
+            };
+            form = form_update::apply(form, action_id, &changed);
+        }
+    }
+    refreshed_view(app, &form).await
+}
+
+/// 確認画面の占有設定のボタン、「占有設定について」の操作を処理する
+pub async fn handle_confirm<R>(
+    app: &SlackApp<R>,
+    block_actions: &SlackInteractionBlockActionsEvent,
+    action: &SlackInteractionActionInfo,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let Some(SlackView::Modal(modal)) = &block_actions.view else {
+        return Ok(());
+    };
+    let SlackInteractionActionContainer::View(container) = &block_actions.container else {
+        return Ok(());
+    };
+    let Some(metadata) = modal
+        .private_metadata
+        .as_deref()
+        .and_then(ConfirmMetadata::from_metadata)
+    else {
+        warn!("a confirmation without readable metadata");
+        return Ok(());
+    };
+    let metadata = confirm::apply(metadata, action.action_id.as_ref(), action.value.as_deref());
+    modals::update_if_unchanged(
+        app.slack_client(),
+        app.bot_token(),
+        &container.view_id,
+        modal.hash.clone(),
+        confirm::build(&metadata, app.resource_config()),
+    )
+    .await
+}
+
+async fn refreshed_view<R>(app: &SlackApp<R>, form: &FindForm) -> SlackView
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let now = Utc::now();
+    let found = search(app, form, now).await;
+    view::build(form, &found, app.resource_config(), now)
+}
+
 /// 最初に開く「空きを探す」画面（既定の入力で探した候補つき）
 ///
-/// 長さの選択肢は、開く人の最近の予約の長さから作る。作れなければ既定の選択肢にする。
+/// 利用時間のボタンは、開く人の最近の予約の長さから作る。作れなければ既定のボタンにする。
 pub async fn initial_view<R>(app: &SlackApp<R>, user_id: &SlackUserId) -> SlackView
 where
     R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
@@ -75,8 +144,7 @@ where
         Some(lengths) => FindForm::with_length_steps(&lengths),
         None => FindForm::default(),
     };
-    let found = search(app, &form, now).await;
-    view::build(&form, &found, app.resource_config(), now)
+    refreshed_view(app, &form).await
 }
 
 async fn suggested_lengths<R>(
@@ -113,29 +181,51 @@ where
     let result = match &query {
         FindQuery::Gpus {
             requirement,
-            among: Some(selection),
+            filter,
             length,
             starts,
         } => {
             finder
-                .execute_among(requirement, *length, starts, selection)
+                .execute_with(requirement, *length, starts, filter)
                 .await
         }
-        FindQuery::Gpus {
-            requirement,
-            among: None,
+        FindQuery::Rooms {
+            filter,
             length,
             starts,
-        } => finder.execute(requirement, *length, starts).await,
-        FindQuery::Rooms { length, starts } => finder.execute_rooms(*length, starts).await,
+        } => finder.execute_rooms_with(*length, starts, filter).await,
     };
     match result {
-        Ok(candidates) => Found::Candidates(candidates),
+        Ok(candidates) => {
+            let mentions = mentions_of(app, &candidates).await;
+            Found::Candidates(candidates, mentions)
+        }
         Err(error) => {
             warn!(%error, "finding candidates failed");
             Found::NotSearched(format!("候補を探せませんでした: {error}"))
         }
     }
+}
+
+/// 譲ってもらう予約の予約者を、Slack のメンションで表す
+async fn mentions_of<R>(app: &SlackApp<R>, candidates: &[Candidate]) -> HashMap<String, String>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let mut mentions = HashMap::new();
+    for holder in candidates
+        .iter()
+        .flat_map(|c| c.yields())
+        .map(|y| y.holder_email())
+    {
+        if !mentions.contains_key(holder.as_str()) {
+            let shown =
+                user_resolver::resolve_display_name(holder, &app.repositories().identity_link)
+                    .await;
+            mentions.insert(holder.as_str().to_string(), shown);
+        }
+    }
+    mentions
 }
 
 async fn open_confirmation<R>(

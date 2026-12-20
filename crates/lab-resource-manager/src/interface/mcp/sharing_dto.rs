@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SharingDto {
-    /// 使わせない（既定）。重ねて予約できない
+    /// 占有（既定）。重ねて予約できない
     #[default]
     Exclusive,
-    /// 一緒に使ってよい。同じく shared の予約となら重なってよい
+    /// 共有。同じく shared の予約となら重なってよい
     Shared,
-    /// 譲ってよい。他の人が重ねて予約すると、重なった時間を譲る
+    /// 譲渡可。他の人が重ねて予約すると、重なった時間を譲る
     Yieldable,
 }
 

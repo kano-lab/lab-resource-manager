@@ -15,7 +15,7 @@ use tracing::info;
 
 /// 予約に添える取り決め
 ///
-/// 何も決めなければ、条件を持たず、他の人に使わせない予約になる。
+/// 何も決めなければ、条件を持たず、他の人に占有予約になる。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ReservationTerms {
@@ -58,7 +58,7 @@ impl<R: ReservationRepository + ReservedSlotQuery> CreateReservationUseCase<R> {
         }
     }
 
-    /// 譲ってよい予約から時間を譲ってもらったとき、元の予約者へ知らせる口を加える
+    /// 譲渡可の予約から時間を譲ってもらったとき、元の予約者へ知らせる口を加える
     ///
     /// 加えなければ、譲ってもらっても誰にも知らせない。
     pub fn with_yield_notifier(self, notifier: Arc<dyn YieldNotifier>) -> Self {
@@ -106,7 +106,7 @@ impl<R: ReservationRepository + ReservedSlotQuery> CreateReservationUseCase<R> {
     /// `execute`の引数に加えて
     /// * `terms` - 求めた条件と、他の人が重ねてよいか
     ///
-    /// 譲ってよい予約と重なるときは、新しい予約を保存したあと、重なった時間を
+    /// 譲渡可の予約と重なるときは、新しい予約を保存したあと、重なった時間を
     /// その予約に譲らせ、元の予約者へ知らせる。
     ///
     /// # Errors

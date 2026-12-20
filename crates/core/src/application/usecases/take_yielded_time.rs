@@ -1,4 +1,4 @@
-//! 譲ってよい予約から、新しい予約と重なった時間を譲ってもらう
+//! 譲渡可の予約から、新しい予約と重なった時間を譲ってもらう
 
 use crate::domain::aggregates::reservation::ReservationId;
 use crate::domain::common::{EmailAddress, TimePeriod};
@@ -37,7 +37,7 @@ pub(super) async fn take_yielded_time<R: ReservationRepository + ?Sized>(
             Err(error) => warn!(
                 reservation_id = %id.as_str(),
                 %error,
-                "譲ってよい予約に時間を譲らせられませんでした。予約が重なったまま残っています"
+                "譲渡可の予約に時間を譲らせられませんでした。予約が重なったまま残っています"
             ),
         }
     }
@@ -62,7 +62,7 @@ async fn yield_from<R: ReservationRepository + ?Sized>(
     let mut reservation = repository
         .find(id)
         .await?
-        .ok_or("譲ってよい予約が見つかりません")?;
+        .ok_or("譲渡可の予約が見つかりません")?;
     let mut notices = Vec::new();
     let mut split_offs = Vec::new();
     for slot in slots {

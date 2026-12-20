@@ -1,9 +1,14 @@
 use super::*;
-use crate::domain::aggregates::reservation::value_objects::{Gpu, Resource};
-use crate::domain::common::TimePeriod;
-use crate::domain::services::reservation::{Candidate, find_candidates};
-use crate::infrastructure::config::resource_config::{DeviceConfig, ServerConfig};
-use crate::interface::slack::views::modals::find::candidates::CandidatePayload;
+use crate::domain::aggregates::reservation::value_objects::{
+    GpuAmount, GpuRequirement, Resource, Sharing,
+};
+use crate::domain::common::{EmailAddress, TimePeriod};
+use crate::domain::services::reservation::find_candidates;
+use crate::infrastructure::config::resource_config::{
+    DeviceConfig, NvlinkConfig, RoomConfig, ServerConfig,
+};
+use std::collections::HashMap;
+use std::num::NonZeroU32;
 
 fn config() -> ResourceConfig {
     ResourceConfig {
@@ -17,9 +22,15 @@ fn config() -> ResourceConfig {
                 })
                 .collect(),
             notifications: Vec::new(),
-            nvlink: Vec::new(),
+            nvlink: vec![NvlinkConfig {
+                devices: vec![0, 1],
+            }],
         }],
-        rooms: Vec::new(),
+        rooms: vec![RoomConfig {
+            name: "モニター部屋".to_string(),
+            notifications: Vec::new(),
+            capacity: Some(5),
+        }],
     }
 }
 
@@ -27,196 +38,142 @@ fn now() -> DateTime<Utc> {
     chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 8, 3, 1, 0, 0).unwrap()
 }
 
-/// 何も予約されていない Thalys で、GPU 2台を2時間
-fn two_gpus() -> Vec<Candidate> {
-    let requirement = crate::domain::aggregates::reservation::value_objects::GpuRequirement::new(
-        None,
-        crate::domain::aggregates::reservation::value_objects::GpuAmount::Count(
-            std::num::NonZeroU32::new(2).unwrap(),
-        ),
-        false,
-    );
-    let catalog = config().catalog().unwrap();
-    find_candidates(
-        &requirement,
-        Duration::hours(2),
-        &TimePeriod::new(now(), now() + Duration::days(1)).unwrap(),
-        &catalog,
-        &[],
-    )
+fn none() -> Found {
+    Found::Candidates(Vec::new(), HashMap::new())
 }
 
 fn json(view: &SlackView) -> String {
     serde_json::to_string(view).unwrap()
 }
 
-#[test]
-fn the_form_travels_with_the_view_and_candidates_carry_what_to_reserve() {
-    let form = FindForm {
-        amount: Amount::Gpus(2),
-        ..FindForm::default()
-    };
-    let view = build(&form, &Found::Candidates(two_gpus()), &config(), now());
+fn modal(view: &SlackView) -> &SlackModalView {
+    match view {
+        SlackView::Modal(modal) => modal,
+        _ => panic!("モーダル"),
+    }
+}
 
-    let SlackView::Modal(modal) = &view else {
-        panic!("モーダル");
-    };
+#[test]
+fn the_gpu_screen_lays_out_its_conditions_and_has_a_search_button() {
+    let form = FindForm::default();
+    let view = build(&form, &none(), &config(), now());
+
+    let text = json(&view);
+    for label in [
+        "予約対象",
+        "サーバー",
+        "必要な GPU",
+        "予約開始日時",
+        "利用時間",
+    ] {
+        assert!(text.contains(&format!("*{label}*")), "{label}: {text}");
+    }
+    assert!(text.contains("\"type\":\"layout\""), "{text}");
+    assert!(!text.contains("overflow"), "「⋯」は使わない: {text}");
+    assert!(
+        modal(&view).submit.is_some(),
+        "台数の欄があるので送信ボタンが要る"
+    );
     assert_eq!(
-        FindForm::from_metadata(modal.private_metadata.as_deref()),
+        FindForm::from_metadata(modal(&view).private_metadata.as_deref()),
         form
     );
-    assert!(modal.submit.is_none(), "送信ボタンは要らない");
-    let text = json(&view);
-    assert!(text.contains("find_reserve_0"), "{text}");
-    assert!(text.contains("（計160GB）"), "{text}");
-    let payload = CandidatePayload::of(&two_gpus()[0]);
-    assert_eq!(payload.devices, vec![0, 1]);
-    assert!(!payload.room);
+}
+
+#[test]
+fn the_room_screen_asks_for_people_unless_a_room_is_picked() {
+    let by_people = FindForm {
+        kind: Kind::Room,
+        ..FindForm::default()
+    };
+    let text = json(&build(&by_people, &none(), &config(), now()));
+    assert!(
+        text.contains("*利用人数*") && text.contains("モニター部屋"),
+        "{text}"
+    );
+    assert!(!text.contains("*サーバー*"), "{text}");
+
+    let picked = FindForm {
+        room: Some("モニター部屋".to_string()),
+        ..by_people
+    };
+    let view = build(&picked, &none(), &config(), now());
+    assert!(!json(&view).contains("*利用人数*"));
+    assert!(
+        modal(&view).submit.is_none(),
+        "入力欄が無ければ送信ボタンも無い"
+    );
+}
+
+#[test]
+fn details_show_nvlink_yieldable_and_device_choice() {
+    let open = FindForm {
+        details_open: true,
+        server: Some("Thalys".to_string()),
+        ..FindForm::default()
+    };
+
+    let text = json(&build(&open, &none(), &config(), now()));
+
+    for label in ["NVLink", "譲渡可の予約", "GPU を選ぶ"] {
+        assert!(text.contains(&format!("*{label}*")), "{label}: {text}");
+    }
+    assert!(text.contains(ACTION_FIND_DEVICES), "{text}");
+    assert!(text.contains("▾ 詳細設定"), "{text}");
 }
 
 #[test]
 fn date_and_time_selects_appear_only_when_asked_for() {
-    let plain = json(&build(
-        &FindForm::default(),
-        &Found::Candidates(Vec::new()),
-        &config(),
-        now(),
-    ));
+    let plain = json(&build(&FindForm::default(), &none(), &config(), now()));
     assert!(!plain.contains(ACTION_FIND_AT_DAY));
-    assert!(!plain.contains(ACTION_FIND_UNTIL_DAY));
 
     let at = FindForm {
         when: When::At,
         length_minutes: None,
         ..FindForm::default()
     };
-    let text = json(&build(
-        &at,
-        &Found::Candidates(Vec::new()),
-        &config(),
-        now(),
-    ));
-    assert!(text.contains(ACTION_FIND_AT_DAY) && text.contains(ACTION_FIND_AT_TIME));
-    assert!(text.contains(ACTION_FIND_UNTIL_DAY) && text.contains(ACTION_FIND_UNTIL_TIME));
+    let text = json(&build(&at, &none(), &config(), now()));
+    assert!(text.contains(ACTION_FIND_AT_DAY) && text.contains(ACTION_FIND_UNTIL_TIME));
 }
 
 #[test]
-fn details_show_servers_devices_and_nvlink_once_opened() {
-    let closed = json(&build(
-        &FindForm::default(),
-        &Found::Candidates(Vec::new()),
-        &config(),
-        now(),
-    ));
-    assert!(!closed.contains(ACTION_FIND_SERVER));
-
-    let open = FindForm {
-        details_open: true,
-        server: Some("Thalys".to_string()),
-        ..FindForm::default()
+fn candidates_name_who_yields_and_say_nvlink() {
+    let gpu = |d| {
+        Resource::Gpu(
+            crate::domain::aggregates::reservation::value_objects::Gpu::new(
+                "Thalys".to_string(),
+                d,
+                "A100".to_string(),
+            ),
+        )
     };
-    let text = json(&build(
-        &open,
-        &Found::Candidates(Vec::new()),
-        &config(),
-        now(),
-    ));
-    assert!(text.contains(ACTION_FIND_SERVER), "{text}");
-    assert!(text.contains(ACTION_FIND_DEVICES), "{text}");
-    assert!(text.contains(ACTION_FIND_NVLINK), "{text}");
-}
-
-#[test]
-fn a_reason_or_an_empty_result_is_said_in_words() {
-    let reason = json(&build(
-        &FindForm::default(),
-        &Found::NotSearched("時刻を選んでください".to_string()),
-        &config(),
-        now(),
-    ));
-    assert!(reason.contains("時刻を選んでください"));
-
-    let none = json(&build(
-        &FindForm::default(),
-        &Found::Candidates(Vec::new()),
-        &config(),
-        now(),
-    ));
-    assert!(none.contains("見つかりませんでした"));
-}
-
-#[test]
-fn a_yieldable_candidate_says_so_on_its_button() {
-    let gpu = Resource::Gpu(Gpu::new("Thalys".to_string(), 0, "A100".to_string()));
     let slot = crate::testing::reserved_slot_of_new_one_time_reservation(
-        crate::domain::common::EmailAddress::new("someone@example.com".to_string()).unwrap(),
-        TimePeriod::new(now(), now() + Duration::hours(5)).unwrap(),
-        vec![gpu.clone()],
+        EmailAddress::new("tanaka@example.com".to_string()).unwrap(),
+        TimePeriod::new(now(), now() + chrono::Duration::hours(3)).unwrap(),
+        vec![gpu(1)],
         None,
     )
     .unwrap()
-    .with_sharing(crate::domain::aggregates::reservation::value_objects::Sharing::Yieldable);
-    let one = crate::domain::aggregates::reservation::value_objects::GpuRequirement::new(
-        None,
-        crate::domain::aggregates::reservation::value_objects::GpuAmount::Count(
-            std::num::NonZeroU32::new(2).unwrap(),
-        ),
-        false,
-    );
+    .with_sharing(Sharing::Yieldable);
+    let two = GpuRequirement::new(None, GpuAmount::Count(NonZeroU32::new(2).unwrap()), false);
     let candidates = find_candidates(
-        &one,
-        Duration::hours(1),
-        &TimePeriod::new(now(), now() + Duration::minutes(1)).unwrap(),
+        &two,
+        chrono::Duration::hours(1),
+        &TimePeriod::new(now(), now() + chrono::Duration::minutes(1)).unwrap(),
         &config().catalog().unwrap(),
         &[slot],
     );
+    let mentions = HashMap::from([("tanaka@example.com".to_string(), "<@UTANAKA>".to_string())]);
 
     let text = json(&build(
         &FindForm::default(),
-        &Found::Candidates(candidates),
+        &Found::Candidates(candidates, mentions),
         &config(),
         now(),
     ));
 
     assert!(text.contains("譲ってもらう"), "{text}");
-}
-
-#[test]
-fn length_choices_come_from_the_suggested_steps() {
-    let form = FindForm::with_length_steps(&[
-        Duration::minutes(30),
-        Duration::hours(3),
-        Duration::days(2),
-    ]);
-
-    let text = json(&build(
-        &form,
-        &Found::Candidates(Vec::new()),
-        &config(),
-        now(),
-    ));
-
-    assert_eq!(form.length_minutes, Some(180), "真ん中を選んでおく");
-    assert!(
-        text.contains("\"30分\"") && text.contains("\"3時間\"") && text.contains("\"2日\""),
-        "{text}"
-    );
-    assert!(!text.contains("\"5日\""), "既定の選択肢は出さない: {text}");
-}
-
-#[test]
-fn a_length_outside_the_steps_shows_as_another_length() {
-    let form = FindForm {
-        length_minutes: Some(300),
-        ..FindForm::default()
-    };
-
-    let text = json(&build(
-        &form,
-        &Found::Candidates(Vec::new()),
-        &config(),
-        now(),
-    ));
-
-    assert!(text.contains(ACTION_FIND_LENGTH_OTHER), "{text}");
+    assert!(text.contains("<@UTANAKA> さん"), "{text}");
+    assert!(text.contains("NVLink"), "{text}");
+    assert!(text.contains("計160GB"), "{text}");
 }

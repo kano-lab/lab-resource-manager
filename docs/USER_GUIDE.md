@@ -84,32 +84,41 @@ this command up front.
 /reserve
 ```
 
-This opens the "空きを探す" (find availability) modal. Choose three things and the matching candidates
+This opens the "空きを探す" (find availability) modal. Choose the conditions and the matching candidates
 are listed at the bottom; they are re-listed as soon as you change anything.
 
-- **When** (いつから): now, in 30 minutes, in 1 or 3 hours, later today, tomorrow, or a date and time.
-  If nothing is free then, candidates start as soon as something is
-- **Length** (長さ): 2 hours, 8 hours, 1, 3 or 5 days, another length, or an explicit end time
-- **How much** (どれだけ): a number of GPUs, a total amount of GPU memory (e.g. at least 160 GB), or a room
+- **予約対象** (what): a GPU or a room
+- **サーバー** (GPUs): any server, or one of them
+- **必要な GPU** (GPUs): type a number of GPUs, or pick a total VRAM from "必要 VRAM 量から検索". After typing,
+  press Enter or "この条件で探す"
+- **部屋** (rooms): pick a room, or leave it open and type **利用人数** (number of people) to see rooms whose
+  capacity is large enough
+- **予約開始日時** (start): now, in 30 minutes, in 1 or 3 hours, today, tomorrow, or a date and time. If nothing
+  is free then, candidates start as soon as something is
+- **利用時間** (length): buttons made from recent reservation lengths, "ほかの時間" (other lengths), or an end time
 
-"▸ 条件を細かく" narrows the search to one server, to GPUs you pick, or to NVLink-connected GPUs.
+"▸ 詳細設定" (details) adds:
 
-Each candidate shows the server and GPUs (with their total memory when known) and the time. Its "予約"
-button opens a confirmation where you choose:
+- **NVLink**: prefer (default; NVLink-connected GPUs are chosen first) or require
+- **譲渡可の予約**: overlap them (default) or avoid them
+- **GPU を選ぶ**: with a server chosen, pick GPUs one by one
 
-- **Start and end** (開始・終了): prefilled from the candidate; you can change them there
-- **Others** (他の人は): may not use it (default), may use it alongside (overlaps only with other such
-  reservations), or may book over it (the overlapped time is given up)
-- **Your past notes** (optional): pick one of your notes from the last 90 days; it is used when the notes
-  field is left empty
-- **Notes** (optional)
+Each candidate shows the GPU model and total VRAM, whether the GPUs are NVLink-connected, and the time.
+Its "予約" button opens a confirmation where you set:
+
+- **Start and end**: prefilled from the candidate; you can change them there
+- **占有設定** (occupancy): 占有 (default; nobody else can book this time), 共有 (shared; overlaps only with other
+  共有 reservations) or 譲渡可 (yieldable; someone booking over it takes the overlapped time).
+  "▸ 占有設定について" explains them
+- **Your past notes** (optional) and **notes** (optional)
 
 The result, with the reservation's details, appears on the same screen. If someone else booked the same
 resources between seeing the candidate and confirming, the screen stays open and shows their reservation
 and the nearest alternatives; "条件を変える" goes back to the search.
 
-A candidate marked "譲ってもらう" overlaps someone's "may book over it" reservation. Reserving it shortens
-that reservation by the overlap, and its holder gets a DM.
+A candidate marked "譲ってもらう" overlaps someone's 譲渡可 reservations; who gives up which time is listed
+under it. Reserving it takes only the overlapped time (a reservation overlapped in the middle is split in
+two), and each holder gets a DM.
 
 Use `/free` if you want to check what's available first. Its "Reserve what's free" button opens this same
 screen, starting from now.
