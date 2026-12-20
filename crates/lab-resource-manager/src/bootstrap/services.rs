@@ -3,6 +3,7 @@
 //! 入口（Slack・MCP）と定期ジョブが共有する依存をここで一度だけ作る。
 
 use super::BoxError;
+use super::slack::SlackConnection;
 use crate::application::idle_notice_log::IdleNoticeLog;
 use crate::application::usecases::describe_monitoring::{
     DescribeMonitoringUseCase, MonitoringSettings,
@@ -13,8 +14,8 @@ use crate::application::usecases::{
     UpdateReservedSlotUseCase,
 };
 use crate::domain::aggregates::reservation::ResourceCatalog;
-use crate::domain::ports::ResourceUsageObserver;
 use crate::domain::ports::repositories::ReservedSlotQuery;
+use crate::domain::ports::{ResourceUsageObserver, YieldNotifier};
 use crate::infrastructure::config::{AppConfig, ResourceConfig, StorageConfig};
 use crate::infrastructure::repositories::{
     identity_link::JsonFileIdentityLinkRepository, mcp_token::JsonFileMcpTokenRepository,
@@ -24,6 +25,7 @@ use crate::infrastructure::repositories::{
 };
 use crate::infrastructure::resource_collection_access::GoogleCalendarAccessService;
 use crate::infrastructure::resource_usage_observer::SharedFileResourceUsageObserver;
+use crate::infrastructure::yield_notifier::SlackYieldNotifier;
 use chrono::Duration;
 use std::sync::Arc;
 
@@ -76,6 +78,7 @@ impl Services {
         app_config: &AppConfig,
         resource_config: ResourceConfig,
         storage_config: StorageConfig,
+        slack: Option<&SlackConnection>,
     ) -> Result<Self, BoxError> {
         let resource_config = Arc::new(resource_config);
         let service_account_key = app_config
@@ -116,6 +119,7 @@ impl Services {
                 &reservation_repo,
                 slot_snapshot.clone(),
                 Arc::new(resource_config.catalog()?),
+                slack.map(|slack| build_yield_notifier(slack, &identity_repo)),
             ),
             mcp_token_repo: Arc::new(JsonFileMcpTokenRepository::new(
                 app_config.mcp_tokens_file.clone(),
@@ -138,11 +142,12 @@ impl ReservationUseCases {
         repo: &Arc<Repository>,
         slot_snapshot: Arc<ReservedSlotSnapshot>,
         catalog: Arc<ResourceCatalog>,
+        yield_notifier: Option<Arc<dyn YieldNotifier>>,
     ) -> Self {
         // 空きの問い合わせだけを写しに向ける。作成・変更の競合の判定はカレンダーで行う
         let availability_source: Arc<dyn ReservedSlotQuery + Send + Sync> = slot_snapshot;
         Self {
-            create: Arc::new(CreateReservationUseCase::new(repo.clone(), catalog.clone())),
+            create: Arc::new(build_create(repo, &catalog, yield_notifier)),
             accept_proposal: Arc::new(AcceptReservationProposalUseCase::new(
                 repo.clone(),
                 catalog.clone(),
@@ -159,6 +164,30 @@ impl ReservationUseCases {
 }
 
 /// 利用者の登録時に、全リソースのカレンダーへのアクセス権を渡すユースケース
+fn build_create(
+    repo: &Arc<Repository>,
+    catalog: &Arc<ResourceCatalog>,
+    yield_notifier: Option<Arc<dyn YieldNotifier>>,
+) -> CreateReservationUseCase<Repository> {
+    let create = CreateReservationUseCase::new(repo.clone(), catalog.clone());
+    match yield_notifier {
+        Some(notifier) => create.with_yield_notifier(notifier),
+        None => create,
+    }
+}
+
+/// 時間を譲ったことを元の予約者へDMで知らせる口（Slackがあるときだけ）
+fn build_yield_notifier(
+    slack: &SlackConnection,
+    identity_repo: &Arc<JsonFileIdentityLinkRepository>,
+) -> Arc<dyn YieldNotifier> {
+    Arc::new(SlackYieldNotifier::new(
+        slack.client.clone(),
+        slack.bot_token.clone(),
+        identity_repo.clone(),
+    ))
+}
+
 async fn build_grant_access(
     service_account_key: &str,
     storage_config: &StorageConfig,

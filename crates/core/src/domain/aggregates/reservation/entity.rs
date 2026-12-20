@@ -449,3 +449,7 @@ impl Reservation {
 #[cfg(test)]
 #[path = "entity_tests.rs"]
 mod tests;
+
+#[path = "entity_yielding.rs"]
+mod yielding;
+pub use yielding::YieldedTime;

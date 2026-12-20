@@ -19,6 +19,7 @@ use std::collections::BTreeSet;
 pub struct Candidate {
     resources: Vec<Resource>,
     period: TimePeriod,
+    takes_yieldable: bool,
 }
 
 impl Candidate {
@@ -30,6 +31,14 @@ impl Candidate {
     /// 押さえる期間
     pub fn period(&self) -> &TimePeriod {
         &self.period
+    }
+
+    /// 譲ってよい予約から時間を譲ってもらう候補か
+    ///
+    /// 予約すると、重なった譲ってよい予約は時間を譲る。同じ開始時刻なら、
+    /// 譲ってもらわずに済む組を先に選ぶ。
+    pub fn takes_yieldable(&self) -> bool {
+        self.takes_yieldable
     }
 
     /// デバイスのあるサーバー
@@ -100,21 +109,52 @@ fn earliest_on(
     slots: &[ReservedSlotView],
 ) -> Option<Candidate> {
     let gpus = gpus_of(catalog, server);
-    let busy: Vec<Vec<(DateTime<Utc>, DateTime<Utc>)>> =
-        gpus.iter().map(|gpu| busy_periods_of(gpu, slots)).collect();
-    start_times(starts, &busy).into_iter().find_map(|start| {
-        let end = start + length;
-        let free: Vec<&Gpu> = gpus
-            .iter()
-            .zip(&busy)
-            .filter(|(_, periods)| is_free(periods, start, end))
-            .map(|(gpu, _)| *gpu)
-            .collect();
-        let resources = choose_devices(&free, requirement, catalog)?;
-        let period = TimePeriod::new(start, end).ok()?;
-        Some(Candidate { resources, period })
-    })
+    let firm: Vec<Periods> = gpus
+        .iter()
+        .map(|gpu| periods_of(gpu, slots, false))
+        .collect();
+    let yieldable: Vec<Periods> = gpus
+        .iter()
+        .map(|gpu| periods_of(gpu, slots, true))
+        .collect();
+    let all_busy: Vec<&Periods> = firm.iter().chain(&yieldable).collect();
+    start_times(starts, &all_busy)
+        .into_iter()
+        .find_map(|start| {
+            let end = start + length;
+            let period = TimePeriod::new(start, end).ok()?;
+            let free_of = |include_yieldable: bool| -> Vec<&Gpu> {
+                gpus.iter()
+                    .enumerate()
+                    .filter(|(i, _)| is_free(&firm[*i], start, end))
+                    .filter(|(i, _)| include_yieldable || is_free(&yieldable[*i], start, end))
+                    .map(|(_, gpu)| *gpu)
+                    .collect()
+            };
+            let free = free_of(false);
+            if let Some(resources) = choose_devices(&free, requirement, catalog) {
+                return Some(Candidate {
+                    resources,
+                    period,
+                    takes_yieldable: false,
+                });
+            }
+            // 譲ってもらって空くGPUが無ければ、選び直しても同じ
+            let free_if_yielded = free_of(true);
+            if free_if_yielded.len() == free.len() {
+                return None;
+            }
+            let resources = choose_devices(&free_if_yielded, requirement, catalog)?;
+            Some(Candidate {
+                resources,
+                period,
+                takes_yieldable: true,
+            })
+        })
 }
+
+/// 予約枠の期間（開始, 終了）の並び
+type Periods = Vec<(DateTime<Utc>, DateTime<Utc>)>;
 
 fn gpus_of<'a>(catalog: &'a ResourceCatalog, server: &str) -> Vec<&'a Gpu> {
     catalog
@@ -128,10 +168,13 @@ fn gpus_of<'a>(catalog: &'a ResourceCatalog, server: &str) -> Vec<&'a Gpu> {
 }
 
 /// GPUを押さえている予約枠の期間（開始の早い順）
-fn busy_periods_of(gpu: &Gpu, slots: &[ReservedSlotView]) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
+///
+/// `yieldable`が真なら譲ってよい予約枠だけ、偽ならそれ以外だけを集める。
+fn periods_of(gpu: &Gpu, slots: &[ReservedSlotView], yieldable: bool) -> Periods {
     let resource = Resource::Gpu(gpu.clone());
-    let mut periods: Vec<_> = slots
+    let mut periods: Periods = slots
         .iter()
+        .filter(|slot| slot.sharing().yields_to_others() == yieldable)
         .filter(|slot| {
             slot.resources()
                 .iter()
@@ -156,12 +199,10 @@ fn is_free(
         .any(|(_, busy_end)| *busy_end > start)
 }
 
-fn start_times(
-    starts: &TimePeriod,
-    busy: &[Vec<(DateTime<Utc>, DateTime<Utc>)>],
-) -> Vec<DateTime<Utc>> {
+fn start_times(starts: &TimePeriod, busy: &[&Periods]) -> Vec<DateTime<Utc>> {
     let ends = busy
         .iter()
+        .copied()
         .flatten()
         .map(|(_, end)| *end)
         .filter(|end| *end > starts.start() && *end <= starts.end());

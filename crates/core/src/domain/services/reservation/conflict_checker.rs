@@ -1,6 +1,7 @@
 use crate::domain::aggregates::reservation::value_objects::{ReservedSlotId, Resource, Sharing};
 use crate::domain::common::TimePeriod;
 use crate::domain::ports::repositories::ReservedSlotQuery;
+use crate::domain::read_models::ReservedSlotView;
 use crate::domain::services::reservation::errors::{ConflictCheckError, ResourceConflictError};
 use std::collections::HashMap;
 
@@ -53,44 +54,71 @@ impl ResourceConflictChecker {
         newcomer: Sharing,
         exclude_slot_id: Option<&ReservedSlotId>,
     ) -> Result<(), ConflictCheckError> {
-        // 指定期間と重複する予約を検索
         let overlapping = repository.find_slots_overlapping(time_period).await?;
+        let blocking: Vec<&ReservedSlotView> = overlapping
+            .iter()
+            .filter(|slot| exclude_slot_id != Some(slot.id()))
+            .filter(|slot| !slot.sharing().admits(newcomer))
+            .collect();
+        Self::fail_on(resources, &blocking)
+    }
 
-        // 競合は既存予約ごとに1件へまとめる。ひとつの予約が複数のリソースを押さえている
-        // 場合、リソースごとに分けて返すと受け取った側がまとめ直すことになる。
-        // 検出した順序を保つため、予約IDから収集先の位置を引く。
+    /// 譲ってよい予約枠は譲ってもらう前提で、リソース競合をチェック
+    ///
+    /// 引数は[`Self::check_conflicts`]と同じ。譲ってよい予約枠は競合とせず、
+    /// 重なるものを返す。呼び出し側は新しい予約を保存したあと、それぞれに時間を譲らせる。
+    ///
+    /// # Errors
+    /// [`Self::check_conflicts`]と同じ
+    pub async fn check_conflicts_taking_yieldable<R: ReservedSlotQuery + ?Sized>(
+        &self,
+        repository: &R,
+        time_period: &TimePeriod,
+        resources: &[Resource],
+        newcomer: Sharing,
+        exclude_slot_id: Option<&ReservedSlotId>,
+    ) -> Result<Vec<ReservedSlotView>, ConflictCheckError> {
+        let overlapping = repository.find_slots_overlapping(time_period).await?;
+        let (yieldable, blocking): (Vec<&ReservedSlotView>, Vec<&ReservedSlotView>) = overlapping
+            .iter()
+            .filter(|slot| exclude_slot_id != Some(slot.id()))
+            .filter(|slot| !slot.sharing().admits(newcomer))
+            .filter(|slot| holds_any(slot, resources))
+            .partition(|slot| slot.sharing().yields_to_others());
+        Self::fail_on(resources, &blocking)?;
+        Ok(yieldable.into_iter().cloned().collect())
+    }
+
+    /// 重なる予約枠のうち、リソースが競合するものを予約ごとにまとめてエラーにする
+    ///
+    /// 競合は既存予約ごとに1件へまとめる。ひとつの予約が複数のリソースを押さえている
+    /// 場合、リソースごとに分けて返すと受け取った側がまとめ直すことになる。
+    fn fail_on(
+        resources: &[Resource],
+        overlapping: &[&ReservedSlotView],
+    ) -> Result<(), ConflictCheckError> {
         let mut conflicts: Vec<ResourceConflictError> = Vec::new();
         let mut position_of: HashMap<ReservedSlotId, usize> = HashMap::new();
 
         for new_resource in resources {
-            for existing_slot in &overlapping {
-                // 除外対象の場合はスキップ
-                if let Some(exclude_id) = exclude_slot_id
-                    && existing_slot.id() == exclude_id
-                {
-                    continue;
-                }
-                if existing_slot.sharing().admits(newcomer) {
-                    continue;
-                }
-
+            for existing_slot in overlapping {
                 let conflicts_with_this_slot = existing_slot
                     .resources()
                     .iter()
                     .any(|existing_resource| new_resource.conflicts_with(existing_resource));
-
-                if conflicts_with_this_slot {
-                    match position_of.get(existing_slot.id()) {
-                        Some(&position) => {
-                            conflicts[position].resources.push(new_resource.clone());
-                        }
-                        None => {
-                            position_of.insert(existing_slot.id().clone(), conflicts.len());
-                            conflicts.push(ResourceConflictError::new(
-                                vec![new_resource.clone()],
-                                existing_slot.clone(),
-                            ));
-                        }
+                if !conflicts_with_this_slot {
+                    continue;
+                }
+                match position_of.get(existing_slot.id()) {
+                    Some(&position) => {
+                        conflicts[position].resources.push(new_resource.clone());
+                    }
+                    None => {
+                        position_of.insert(existing_slot.id().clone(), conflicts.len());
+                        conflicts.push(ResourceConflictError::new(
+                            vec![new_resource.clone()],
+                            (*existing_slot).clone(),
+                        ));
                     }
                 }
             }
@@ -102,6 +130,15 @@ impl ResourceConflictChecker {
             Err(ConflictCheckError::Conflict(conflicts))
         }
     }
+}
+
+/// 予約枠が、リソースのどれかを押さえているか
+fn holds_any(slot: &ReservedSlotView, resources: &[Resource]) -> bool {
+    slot.resources().iter().any(|held| {
+        resources
+            .iter()
+            .any(|resource| resource.conflicts_with(held))
+    })
 }
 
 #[cfg(test)]
@@ -405,5 +442,56 @@ mod tests {
         assert!(conflicts(Sharing::Shared, Sharing::Exclusive).await);
         assert!(conflicts(Sharing::Exclusive, Sharing::Shared).await);
         assert!(conflicts(Sharing::Exclusive, Sharing::Exclusive).await);
+    }
+
+    #[tokio::test]
+    async fn yieldable_slots_are_handed_back_instead_of_refused() {
+        let gpu1 = Resource::Gpu(Gpu::new("Thalys".to_string(), 1, "A100".to_string()));
+        let yieldable_here = gpu0_slot_shared_as(Sharing::Yieldable);
+        let yieldable_elsewhere =
+            slot_with("carol@example.com", vec![gpu1]).with_sharing(Sharing::Yieldable);
+        let repository = StubRepository {
+            overlapping: vec![yieldable_here.clone(), yieldable_elsewhere],
+        };
+
+        let taken = ResourceConflictChecker::new()
+            .check_conflicts_taking_yieldable(
+                &repository,
+                &test_period(),
+                &[gpu0()],
+                Sharing::Exclusive,
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(taken, vec![yieldable_here]);
+    }
+
+    #[tokio::test]
+    async fn an_exclusive_slot_still_refuses_even_when_others_would_yield() {
+        let repository = StubRepository {
+            overlapping: vec![
+                gpu0_slot_shared_as(Sharing::Yieldable),
+                slot_with("bob@example.com", vec![gpu0()]),
+            ],
+        };
+
+        let result = ResourceConflictChecker::new()
+            .check_conflicts_taking_yieldable(
+                &repository,
+                &test_period(),
+                &[gpu0()],
+                Sharing::Exclusive,
+                None,
+            )
+            .await;
+
+        assert!(matches!(result, Err(ConflictCheckError::Conflict(c)) if c.len() == 1));
+    }
+
+    #[tokio::test]
+    async fn the_plain_check_still_refuses_a_yieldable_slot() {
+        assert!(conflicts(Sharing::Yieldable, Sharing::Exclusive).await);
     }
 }

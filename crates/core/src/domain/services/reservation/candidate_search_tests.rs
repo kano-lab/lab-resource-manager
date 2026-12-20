@@ -155,3 +155,39 @@ fn nothing_is_proposed_when_the_requirement_cannot_be_met_in_time() {
     assert!(search(&GpuRequirement::new(None, count(5), false), hours(1), &[]).is_empty());
     assert!(search(&requirement, Duration::zero(), &[]).is_empty());
 }
+
+#[test]
+fn a_yieldable_reservation_is_used_only_when_nothing_else_fits() {
+    use crate::domain::aggregates::reservation::value_objects::Sharing;
+
+    // Freccia の 0 は譲ってよい予約、1 は使わせない予約で、どちらも 9〜20時
+    let slots = [
+        slot(vec![gpu("Freccia", 0)], 9, 20).with_sharing(Sharing::Yieldable),
+        slot(vec![gpu("Freccia", 1)], 9, 20),
+    ];
+    let one = GpuRequirement::new(Some("Freccia".to_string()), count(1), false);
+
+    let candidates = search(&one, hours(2), &slots);
+
+    assert_eq!(
+        summary(&candidates),
+        vec![("Freccia".to_string(), vec![0], 9)]
+    );
+    assert!(candidates[0].takes_yieldable());
+}
+
+#[test]
+fn at_the_same_start_a_free_device_is_preferred_over_taking_time() {
+    use crate::domain::aggregates::reservation::value_objects::Sharing;
+
+    let slots = [slot(vec![gpu("Freccia", 0)], 9, 20).with_sharing(Sharing::Yieldable)];
+    let one = GpuRequirement::new(Some("Freccia".to_string()), count(1), false);
+
+    let candidates = search(&one, hours(2), &slots);
+
+    assert_eq!(
+        summary(&candidates),
+        vec![("Freccia".to_string(), vec![1], 9)]
+    );
+    assert!(!candidates[0].takes_yieldable());
+}

@@ -22,3 +22,4 @@ pub mod slack_button_actions;
 pub mod slack_direct_message;
 pub mod tls;
 pub mod unauthorized_usage_notifier;
+pub mod yield_notifier;

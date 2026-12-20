@@ -34,6 +34,8 @@ pub mod resource_collection_access;
 pub mod resource_usage_observer;
 /// 無断使用検知の通知ポート
 pub mod unauthorized_usage_notifier;
+/// 時間を譲ったことを元の予約者へ知らせるポート
+pub mod yield_notifier;
 
 pub use error::PortError;
 pub use idle_reserved_slot_notifier::{IdleEvidence, IdleReservedSlot, IdleReservedSlotNotifier};
@@ -47,3 +49,4 @@ pub use resource_usage_observer::{
     ServerObservation, UnattributedUsage,
 };
 pub use unauthorized_usage_notifier::UnauthorizedUsageNotifier;
+pub use yield_notifier::{YieldNotice, YieldNotifier};
