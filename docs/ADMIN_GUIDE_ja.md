@@ -119,6 +119,8 @@ devices = [0, 1]
 
 [[rooms]]
 name = "会議室A"
+# オプション: 定員。利用人数で部屋を探すときに使う
+capacity = 5
 
 [[rooms.notifications]]
 type = "slack"
@@ -141,6 +143,8 @@ type = "google_calendar"
 **GPUのメモリ量とNVLink**: `memory_gb` と `[[servers.nvlink]]` は省略できます。書くと、メモリの合計で探したり、
 NVLinkでつながったGPUの中だけで探したりできます。`memory_gb` が0のとき、NVLinkの組のデバイスが2台未満のとき、
 設定に無いデバイスを指しているときは、起動に失敗します。
+
+**部屋の定員**: `capacity` は省略できます。利用人数で部屋を探すと、定員がその人数以上の部屋が候補になります。定員を書いていない部屋はいつも候補に入ります。`capacity` が0だと起動に失敗します。
 
 **タイムゾーン設定**: 各通知先にIANA形式のタイムゾーン名（例: `Asia/Tokyo`、
 `America/New_York`、`Europe/London`）を指定できます。指定しない場合は、ボットが

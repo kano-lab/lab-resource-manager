@@ -44,6 +44,8 @@ pub struct SearchOptions<'a> {
     pub among: Option<&'a [Resource]>,
     /// 譲渡可の予約と重なる候補を出さない
     pub avoid_yieldable: bool,
+    /// 部屋の利用人数。定員がこれ以上の部屋（定員が分からない部屋を含む）だけを出す
+    pub people: Option<u32>,
 }
 
 /// 予約の候補: 1台のサーバーの、条件を満たすデバイスと期間

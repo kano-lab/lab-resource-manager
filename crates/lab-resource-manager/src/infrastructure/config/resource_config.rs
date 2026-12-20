@@ -7,6 +7,7 @@ use crate::infrastructure::config::notification_format::{
 use crate::infrastructure::config::storage_config::StorageConfig;
 use serde::Deserialize;
 use std::fs;
+use std::num::NonZeroU32;
 
 /// 通知設定の種類と設定値
 #[derive(Debug, Deserialize, Clone, PartialEq, Eq, Hash)]
@@ -119,6 +120,9 @@ pub struct RoomConfig {
     pub name: String,
     /// 通知設定のリスト
     pub notifications: Vec<NotificationConfig>,
+    /// 定員（オプション）。利用人数で部屋を探すときに使う
+    #[serde(default)]
+    pub capacity: Option<u32>,
 }
 
 impl ResourceConfig {
@@ -153,10 +157,16 @@ impl ResourceConfig {
     /// # Errors
     /// メモリ量やNVLinkの組が、設定に無いデバイスを指している場合
     pub fn catalog(&self) -> Result<ResourceCatalog, ResourceSelectionError> {
-        self.servers.iter().try_fold(
+        let catalog = self.servers.iter().try_fold(
             ResourceCatalog::new(self.all_resources()),
             Self::add_capacity,
-        )
+        )?;
+        self.rooms.iter().try_fold(catalog, |catalog, room| {
+            match room.capacity.and_then(NonZeroU32::new) {
+                Some(capacity) => catalog.with_room_capacity(&room.name, capacity),
+                None => Ok(catalog),
+            }
+        })
     }
 
     /// サーバーのデバイスのメモリ量とNVLinkの組を一覧に加える
@@ -265,6 +275,9 @@ pub fn load_config(
 /// 0GBのメモリ量や1台だけのNVLinkの組は、一覧を作るときには黙って無視される。
 /// 書き間違いに気づけるよう、起動の時点で断る。
 fn validate_capacity(config: &ResourceConfig) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(room) = config.rooms.iter().find(|r| r.capacity == Some(0)) {
+        return Err(format!("resources.toml: 部屋 {} の capacity が0です", room.name).into());
+    }
     for server in &config.servers {
         if let Some(device) = server.devices.iter().find(|d| d.memory_gb == Some(0)) {
             return Err(format!(
@@ -458,5 +471,33 @@ model = "A100"
 
         let zero = load(&THALYS.replacen("memory_gb = 80", "memory_gb = 0", 1)).unwrap_err();
         assert!(zero.contains("memory_gb が0"), "{zero}");
+    }
+
+    #[test]
+    fn room_capacity_reaches_the_catalog_and_zero_stops_the_start() {
+        let rooms = |capacity: &str| {
+            format!("{THALYS}\n[[rooms]]\nname = \"会議室\"\nnotifications = []\n{capacity}\n")
+        };
+        let storage_with_room = |servers: String| {
+            let path = create_temp_config(&format!(
+                "{servers}\n{STORAGE}\"会議室\" = \"room@group.calendar.google.com\"\n"
+            ));
+            let result = load_config(&path).map_err(|error| error.to_string());
+            let _ = fs::remove_file(&path);
+            result
+        };
+
+        let (config, _) = storage_with_room(rooms("capacity = 5")).unwrap();
+        assert_eq!(
+            config
+                .catalog()
+                .unwrap()
+                .room_capacity("会議室")
+                .map(|c| c.get()),
+            Some(5)
+        );
+
+        let error = storage_with_room(rooms("capacity = 0")).unwrap_err();
+        assert!(error.contains("capacity が0"), "{error}");
     }
 }

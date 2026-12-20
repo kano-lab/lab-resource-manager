@@ -4,6 +4,7 @@ use super::gpu_capacity::{GpuMemory, NvlinkGroup};
 use super::resource::{Gpu, Resource};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::num::NonZeroU32;
 
 /// 予約できるリソースの一覧
 ///
@@ -15,6 +16,7 @@ pub struct ResourceCatalog {
     resources: Vec<Resource>,
     gpu_memory: BTreeMap<(String, u32), GpuMemory>,
     nvlink_groups: Vec<NvlinkGroup>,
+    room_capacity: BTreeMap<String, NonZeroU32>,
 }
 
 impl ResourceCatalog {
@@ -51,6 +53,25 @@ impl ResourceCatalog {
         self.select_devices(group.server(), &devices)?;
         self.nvlink_groups.push(group);
         Ok(self)
+    }
+
+    /// 部屋の定員を加えた一覧を返す
+    ///
+    /// # Errors
+    /// その部屋が一覧に無い場合
+    pub fn with_room_capacity(
+        mut self,
+        room: &str,
+        capacity: NonZeroU32,
+    ) -> Result<Self, ResourceSelectionError> {
+        self.select(&ResourceSelection::room(room))?;
+        self.room_capacity.insert(room.to_string(), capacity);
+        Ok(self)
+    }
+
+    /// 部屋の定員（設定に無ければ`None`）
+    pub fn room_capacity(&self, room: &str) -> Option<NonZeroU32> {
+        self.room_capacity.get(room).copied()
     }
 
     /// GPUのメモリ量（設定に無ければ`None`）
