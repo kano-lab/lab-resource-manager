@@ -325,8 +325,10 @@ mod tests {
                 devices: vec![DeviceConfig {
                     id: 0,
                     model: "A100".to_string(),
+                    memory_gb: None,
                 }],
                 notifications: vec![],
+                nvlink: Vec::new(),
             }],
             rooms: vec![],
         })

@@ -104,10 +104,18 @@ channel_id = "C01234567..."
 [[servers.devices]]
 id = 0
 model = "A100 80GB PCIe"
+# オプション: メモリ量（GB）。メモリの合計で探すときに使う
+memory_gb = 80
 
 [[servers.devices]]
 id = 1
 model = "A100 80GB PCIe"
+memory_gb = 80
+
+# オプション: NVLinkで互いにつながったデバイスの組（複数書ける）
+# 組の中のどの2台もつながっているものとして扱う。2台ずつなら組を分けて書く
+[[servers.nvlink]]
+devices = [0, 1]
 
 [[rooms]]
 name = "会議室A"
@@ -129,6 +137,10 @@ type = "google_calendar"
 
 各リソースに複数の通知実装を設定でき、異なるリソースで異なる通知先を指定できます。
 `[storage]`セクションはリソース名をストレージバックエンド固有の識別子にマップします。
+
+**GPUのメモリ量とNVLink**: `memory_gb` と `[[servers.nvlink]]` は省略できます。書くと、メモリの合計で探したり、
+NVLinkでつながったGPUの中だけで探したりできます。`memory_gb` が0のとき、NVLinkの組のデバイスが2台未満のとき、
+設定に無いデバイスを指しているときは、起動に失敗します。
 
 **タイムゾーン設定**: 各通知先にIANA形式のタイムゾーン名（例: `Asia/Tokyo`、
 `America/New_York`、`Europe/London`）を指定できます。指定しない場合は、ボットが

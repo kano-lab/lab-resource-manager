@@ -192,9 +192,11 @@ mod tests {
                     .map(|id| DeviceConfig {
                         id,
                         model: "A100 80GB PCIe".to_string(),
+                        memory_gb: None,
                     })
                     .collect(),
                 notifications: vec![],
+                nvlink: Vec::new(),
             }],
             rooms: vec![],
         }

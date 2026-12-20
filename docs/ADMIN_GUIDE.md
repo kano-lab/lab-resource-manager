@@ -106,10 +106,18 @@ channel_id = "C01234567..."
 [[servers.devices]]
 id = 0
 model = "A100 80GB PCIe"
+# Optional: memory in GB, used when searching by total GPU memory
+memory_gb = 80
 
 [[servers.devices]]
 id = 1
 model = "A100 80GB PCIe"
+memory_gb = 80
+
+# Optional: devices connected to each other by NVLink (repeatable)
+# Every two devices in a group count as connected; write pairs as separate groups
+[[servers.nvlink]]
+devices = [0, 1]
 
 [[rooms]]
 name = "Meeting Room A"
@@ -131,6 +139,10 @@ type = "google_calendar"
 
 Each resource can have multiple notifier implementations configured, and different resources can specify different
 notification destinations. The `[storage]` section maps resource names to their storage backend (e.g., Google Calendar IDs).
+
+**GPU memory and NVLink**: `memory_gb` and `[[servers.nvlink]]` are optional. They let a search find GPUs by total memory
+or only among NVLink-connected devices. Startup fails if `memory_gb` is 0, if an NVLink group lists fewer than two
+devices, or if it lists a device that is not configured.
 
 **Timezone Configuration**: You can optionally specify a timezone for each notification
 destination using IANA timezone names (e.g., `Asia/Tokyo`, `America/New_York`,

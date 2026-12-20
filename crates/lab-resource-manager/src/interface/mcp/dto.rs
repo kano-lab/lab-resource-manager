@@ -437,9 +437,11 @@ mod tests {
                 .map(|id| DeviceConfig {
                     id: *id,
                     model: "A100".to_string(),
+                    memory_gb: None,
                 })
                 .collect(),
             notifications: vec![],
+            nvlink: Vec::new(),
         };
         ResourceConfig {
             servers: vec![server("Thalys", &[0, 1]), server("Freccia", &[0])],

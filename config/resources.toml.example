@@ -59,10 +59,18 @@ channel_id = "C01234567..."
 [[servers.devices]]
 id = 0
 model = "A100 80GB PCIe"
+# メモリ量（GB、オプション）。「メモリの合計が何GB」という条件で探すときに使う
+memory_gb = 80
 
 [[servers.devices]]
 id = 1
 model = "A100 80GB PCIe"
+memory_gb = 80
+
+# NVLinkで互いにつながったデバイスの組（オプション、複数書ける）
+# 組の中のどの2台もつながっているものとして扱う。2台ずつなら組を分けて書く
+# [[servers.nvlink]]
+# devices = [0, 1]
 
 # ---
 

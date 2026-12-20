@@ -115,7 +115,7 @@ impl Services {
             reservations: ReservationUseCases::new(
                 &reservation_repo,
                 slot_snapshot.clone(),
-                Arc::new(resource_config.catalog()),
+                Arc::new(resource_config.catalog()?),
             ),
             mcp_token_repo: Arc::new(JsonFileMcpTokenRepository::new(
                 app_config.mcp_tokens_file.clone(),
