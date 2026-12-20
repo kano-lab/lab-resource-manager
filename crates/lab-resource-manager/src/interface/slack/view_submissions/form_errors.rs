@@ -21,7 +21,7 @@ pub fn find(
         _ => None,
     }?;
     let errors = match callback_id.as_str() {
-        CALLBACK_RESERVE_SUBMIT | CALLBACK_RESERVE_UPDATE => period_errors(&PeriodInput {
+        CALLBACK_RESERVE_UPDATE => period_errors(&PeriodInput {
             start_date: extract_form_data::get_selected_date(
                 view_submission,
                 ACTION_RESERVE_START_DATE,

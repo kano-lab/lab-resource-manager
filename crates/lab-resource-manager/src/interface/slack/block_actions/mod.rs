@@ -9,7 +9,7 @@
 //!
 //! ## モジュール
 //!
-//! - `modal_state_change`: モーダル状態変更（リソースタイプ、サーバー選択）
+//! - `modal_state_change`: モーダル状態変更（リンク対象の種類）
 //! - `cancel_button`: 予約キャンセルボタンハンドラ
 //! - `edit_button`: 予約編集ボタンハンドラ
 //! - `accept_proposal_button`: 事後予約提案の受諾ボタンハンドラ
