@@ -82,8 +82,11 @@ fn plain(text: &str) -> Value {
 }
 
 fn button(action_id: &str, text: &str, value: &str, selected: bool) -> Value {
-    let mut button =
-        json!({"type": "button", "action_id": action_id, "text": plain(text), "value": value});
+    let mut button = json!({"type": "button", "action_id": action_id, "text": plain(text)});
+    // Slack は空の value を断る。空なら持たせず、受け取る側は値なしを「指定しない」と読む
+    if !value.is_empty() {
+        button["value"] = json!(value);
+    }
     if selected {
         button["style"] = json!("primary");
     }
