@@ -1193,7 +1193,7 @@ dependencies = [
 
 [[package]]
 name = "lab-resource-manager"
-version = "3.4.0"
+version = "3.4.1"
 dependencies = [
  "async-trait",
  "axum",

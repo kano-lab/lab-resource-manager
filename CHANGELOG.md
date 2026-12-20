@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.4.1](https://github.com/kano-lab/lab-resource-manager/compare/v3.4.0...v3.4.1) - 2026-12-20
+
+### Fixed
+
+- do not send empty button values in the find-availability screen ([#277](https://github.com/kano-lab/lab-resource-manager/pull/277))
+
 ## [3.4.0](https://github.com/kano-lab/lab-resource-manager/compare/v3.3.0...v3.4.0) - 2026-12-20
 
 ### Added
