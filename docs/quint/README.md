@@ -5,7 +5,7 @@ two GPUs and one time window, in [Quint](https://quint-lang.org/). The same prom
 against two variants:
 
 | Promise | Previous form (`previous`) | Find-availability flow (`improved`) |
-|---|---|---|
+| --- | --- | --- |
 | ① Candidates fit what was known when they were shown | holds | holds |
 | ② A refusal happens only when someone booked after the candidates were shown, or the in-memory copy was behind | **broken** | holds |
 | ③ A refusal always offers alternatives | **broken** | holds |
