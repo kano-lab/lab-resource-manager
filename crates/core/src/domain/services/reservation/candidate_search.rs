@@ -296,7 +296,7 @@ fn gpus_of<'a>(catalog: &'a ResourceCatalog, server: &str) -> Vec<&'a Gpu> {
 
 /// リソースを押さえている予約枠の期間（開始の早い順）
 ///
-/// `yieldable`が真なら譲ってよい予約枠だけ、偽ならそれ以外だけを集める。
+/// `yieldable`が真なら譲渡可の予約枠だけ、偽ならそれ以外だけを集める。
 fn periods_of(resource: &Resource, slots: &[ReservedSlotView], yieldable: bool) -> Periods {
     let mut periods: Periods = slots
         .iter()

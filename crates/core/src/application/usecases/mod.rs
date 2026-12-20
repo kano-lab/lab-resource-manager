@@ -79,7 +79,7 @@ pub mod reconcile_observed_usages;
 mod reconcile_observed_usages_tests;
 /// 最近の予約の長さから長さの選択肢を作る
 pub mod suggest_lengths;
-/// 譲ってよい予約から時間を譲ってもらう
+/// 譲渡可の予約から時間を譲ってもらう
 mod take_yielded_time;
 #[cfg(test)]
 pub mod test_support;

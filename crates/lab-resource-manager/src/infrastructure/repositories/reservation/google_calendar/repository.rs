@@ -1,6 +1,6 @@
 use super::event_gateway::{CalendarEventGateway, GoogleCalendarEventGateway};
 use super::requirement_line::{self, REQUIREMENT_LINE_PREFIX};
-use super::sharing_line::{self, SHARING_LINE_PREFIX};
+use super::sharing_line::{self, OLD_SHARING_LINE_PREFIX, SHARING_LINE_PREFIX};
 use crate::domain::aggregates::identity_link::value_objects::ExternalSystem;
 use crate::domain::aggregates::reservation::{
     Exception, ExceptionChange, RecurrenceRule, RecurringSchedule, Reservation, ReservationId,
@@ -519,12 +519,13 @@ impl GoogleCalendarReservationRepository {
 
     /// アプリが管理する欄から、他の人が重ねてよいかを読む
     ///
-    /// 読めない行は、条件と同じく警告を残し、既定（使わせない）として扱う。
+    /// 読めない行は、条件と同じく警告を残し、既定（占有）として扱う。
     fn extract_sharing(description: &str, event_id: &str) -> Option<Sharing> {
-        let body = Self::managed_line(description, SHARING_LINE_PREFIX)?;
+        let body = Self::managed_line(description, SHARING_LINE_PREFIX)
+            .or_else(|| Self::managed_line(description, OLD_SHARING_LINE_PREFIX))?;
         let sharing = sharing_line::decode(body);
         if sharing.is_none() {
-            tracing::warn!(event_id, line = body, "他の人の利用の行を読めませんでした");
+            tracing::warn!(event_id, line = body, "占有設定の行を読めませんでした");
         }
         sharing
     }

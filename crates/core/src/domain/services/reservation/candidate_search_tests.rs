@@ -161,7 +161,7 @@ fn nothing_is_proposed_when_the_requirement_cannot_be_met_in_time() {
 fn a_yieldable_reservation_is_used_only_when_nothing_else_fits() {
     use crate::domain::aggregates::reservation::value_objects::Sharing;
 
-    // Freccia の 0 は譲ってよい予約、1 は使わせない予約で、どちらも 9〜20時
+    // Freccia の 0 は譲渡可の予約、1 は占有予約で、どちらも 9〜20時
     let slots = [
         slot(vec![gpu("Freccia", 0)], 9, 20).with_sharing(Sharing::Yieldable),
         slot(vec![gpu("Freccia", 1)], 9, 20),

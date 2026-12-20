@@ -70,10 +70,7 @@ where
     let end = extract_form_data::get_selected_date_time(view_submission, ACTION_FIND_END)
         .unwrap_or(candidate.end);
     let period = TimePeriod::new(start, end)?;
-    let sharing = sharing_from(
-        extract_form_data::get_selected_option_value(view_submission, ACTION_FIND_SHARING)
-            .as_deref(),
-    );
+    let sharing = sharing_from(Some(metadata.sharing.as_str()));
     let typed = extract_form_data::get_plain_text_input(view_submission, ACTION_RESERVE_NOTES)
         .filter(|notes| !notes.trim().is_empty());
     let picked =
@@ -103,7 +100,7 @@ where
     match &result {
         Ok(id) => info!(
             reservation_id = %id.as_str(),
-            takes_yieldable = candidate.takes_yieldable,
+            takes_yieldable = candidate.takes_yieldable(),
             origin = "slack-find",
             "reservation created"
         ),
@@ -129,11 +126,12 @@ where
     .await;
     // 写しがまだ新しい予約を知らなくても、重なった候補は出さない
     let found = match find_modal::search(app, &metadata.form, Utc::now()).await {
-        Found::Candidates(candidates) => Found::Candidates(
+        Found::Candidates(candidates, mentions) => Found::Candidates(
             candidates
                 .into_iter()
                 .filter(|candidate| !runs_into(candidate, conflicts))
                 .collect(),
+            mentions,
         ),
         other => other,
     };

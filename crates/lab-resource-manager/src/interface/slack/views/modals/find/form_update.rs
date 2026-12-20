@@ -1,33 +1,45 @@
 //! 「空きを探す」画面の操作を、入力に反映する
+//!
+//! ボタンの行は、行ごとの接頭辞に番号を付けたアクションIDを持ち、選んだものはボタンの
+//! 値（`value`）で受け取る。サーバー名や部屋名にどんな文字が入っていても読めるようにするため。
 
-use super::form::{Amount, FindForm, When};
+use super::form::{Amount, FindForm, Kind, When};
 use crate::interface::slack::constants::*;
 use chrono::{NaiveDate, NaiveTime};
+
+/// 予約対象のボタンの行（値: `gpu` / `room`）
+pub const ROW_KIND: &str = "find_kind_";
+/// サーバーのボタンの行（値: サーバー名。空なら指定しない）
+pub const ROW_SERVER: &str = "find_server_";
+/// 予約開始日時のボタンの行（値: `now` / `in30` / `today` / `tomorrow` / `at` など）
+pub const ROW_WHEN: &str = "find_when_";
+/// 利用時間のボタンの行（値: 分。`until`なら終了日時を指定）
+pub const ROW_LENGTH: &str = "find_len_";
+/// 部屋のボタンの行（値: 部屋名。空なら指定しない）
+pub const ROW_ROOM: &str = "find_room_";
+/// NVLink のボタンの行（値: `prefer` / `require`）
+pub const ROW_NVLINK: &str = "find_nvlink_";
+/// 譲渡可の予約のボタンの行（値: `ok` / `avoid`）
+pub const ROW_YIELD: &str = "find_yield_";
+/// 利用時間で「終了日時を指定」を表す値
+pub const LENGTH_UNTIL: &str = "until";
 
 /// 画面で変わった欄の値
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Changed<'a> {
-    /// 選んだ選択肢の値（ラジオボタン・セレクトメニュー）
+    /// 選んだ選択肢の値（セレクトメニュー）
     pub selected: Option<&'a str>,
     /// 選んだ選択肢の値の並び（チェックボックス）
     pub selected_many: Vec<&'a str>,
+    /// ボタンの値、または数を入れる欄の値
+    pub value: Option<&'a str>,
 }
-
-/// 長さの選択肢のうち「ほかの長さ」
-pub const LENGTH_OTHER: &str = "other";
-/// 長さの選択肢のうち「終了日時を指定」
-pub const LENGTH_UNTIL: &str = "until";
-/// サーバーの選択肢のうち「どれでも」
-pub const ANY_SERVER: &str = "any";
 
 /// 操作を反映した入力を返す。知らない操作や読めない値なら、入力はそのまま
 pub fn apply(form: FindForm, action_id: &str, changed: &Changed) -> FindForm {
     let selected = changed.selected;
+    let value = changed.value;
     match action_id {
-        ACTION_FIND_WHEN => FindForm {
-            when: selected.and_then(parse_when).unwrap_or(form.when),
-            ..form
-        },
         ACTION_FIND_AT_DAY => FindForm {
             at_day: selected.and_then(parse_day).or(form.at_day),
             ..form
@@ -36,12 +48,10 @@ pub fn apply(form: FindForm, action_id: &str, changed: &Changed) -> FindForm {
             at_time: selected.and_then(parse_time).or(form.at_time),
             ..form
         },
-        ACTION_FIND_LENGTH => apply_length(form, selected),
         ACTION_FIND_LENGTH_OTHER => FindForm {
             length_minutes: selected
                 .and_then(|v| v.parse().ok())
                 .or(form.length_minutes),
-            length_other: true,
             ..form
         },
         ACTION_FIND_UNTIL_DAY => FindForm {
@@ -52,31 +62,26 @@ pub fn apply(form: FindForm, action_id: &str, changed: &Changed) -> FindForm {
             until_time: selected.and_then(parse_time).or(form.until_time),
             ..form
         },
-        ACTION_FIND_AMOUNT => apply_amount(form, selected),
-        ACTION_FIND_COUNT => match selected.and_then(|v| v.trim().parse().ok()) {
+        ACTION_FIND_COUNT => match value.and_then(parse_positive) {
             Some(count) => FindForm {
                 amount: Amount::Gpus(count),
                 ..form
             },
             None => form,
         },
-        ACTION_FIND_MEMORY => match selected.and_then(|v| v.trim().parse().ok()) {
+        ACTION_FIND_MEMORY => match selected.and_then(parse_positive) {
             Some(gb) => FindForm {
                 amount: Amount::MemoryGb(gb),
                 ..form
             },
             None => form,
         },
-        ACTION_FIND_DETAILS => FindForm {
-            details_open: !form.details_open,
+        ACTION_FIND_PEOPLE => FindForm {
+            people: value.and_then(parse_positive).or(form.people),
             ..form
         },
-        ACTION_FIND_SERVER => FindForm {
-            server: selected
-                .filter(|server| *server != ANY_SERVER)
-                .map(str::to_string),
-            // サーバーを変えたら、前のサーバーで選んだGPUは意味を失う
-            devices: Vec::new(),
+        ACTION_FIND_DETAILS => FindForm {
+            details_open: !form.details_open,
             ..form
         },
         ACTION_FIND_DEVICES => FindForm {
@@ -87,55 +92,73 @@ pub fn apply(form: FindForm, action_id: &str, changed: &Changed) -> FindForm {
                 .collect(),
             ..form
         },
-        ACTION_FIND_NVLINK => FindForm {
-            needs_nvlink: !changed.selected_many.is_empty(),
-            ..form
-        },
-        _ => form,
+        id => apply_row(form, id, value.unwrap_or_default()),
     }
 }
 
-fn apply_length(form: FindForm, selected: Option<&str>) -> FindForm {
-    match selected {
-        Some(LENGTH_UNTIL) => FindForm {
-            length_minutes: None,
-            length_other: false,
-            ..form
-        },
-        Some(LENGTH_OTHER) => FindForm {
-            length_minutes: form.length_minutes.or(Some(60)),
-            length_other: true,
-            ..form
-        },
-        Some(minutes) => match minutes.parse() {
-            Ok(minutes) => FindForm {
-                length_minutes: Some(minutes),
-                length_other: false,
-                ..form
-            },
-            Err(_) => form,
-        },
-        None => form,
+/// ボタンの行の操作を反映する
+fn apply_row(form: FindForm, action_id: &str, value: &str) -> FindForm {
+    if action_id.starts_with(ROW_KIND) {
+        let kind = match value {
+            "room" => Kind::Room,
+            _ => Kind::Gpu,
+        };
+        return FindForm { kind, ..form };
     }
+    if action_id.starts_with(ROW_SERVER) {
+        // サーバーを変えたら、前のサーバーで選んだGPUは意味を失う
+        return FindForm {
+            server: non_empty(value),
+            devices: Vec::new(),
+            ..form
+        };
+    }
+    if action_id.starts_with(ROW_ROOM) {
+        return FindForm {
+            room: non_empty(value),
+            ..form
+        };
+    }
+    if action_id.starts_with(ROW_WHEN) {
+        return FindForm {
+            when: parse_when(value).unwrap_or(form.when),
+            ..form
+        };
+    }
+    if action_id.starts_with(ROW_LENGTH) {
+        let length_minutes = match value {
+            LENGTH_UNTIL => None,
+            minutes => minutes.parse().ok().or(form.length_minutes),
+        };
+        return FindForm {
+            length_minutes,
+            ..form
+        };
+    }
+    if action_id.starts_with(ROW_NVLINK) {
+        return FindForm {
+            nvlink_required: value == "require",
+            ..form
+        };
+    }
+    if action_id.starts_with(ROW_YIELD) {
+        return FindForm {
+            avoid_yieldable: value == "avoid",
+            ..form
+        };
+    }
+    form
 }
 
-fn apply_amount(form: FindForm, selected: Option<&str>) -> FindForm {
-    let amount = match selected {
-        Some("gpus") => Amount::Gpus(1),
-        Some("memory") => Amount::MemoryGb(80),
-        Some("room") => Amount::Room,
-        _ => return form,
-    };
-    // 同じ種類を選び直しても、入れた数は消さない
-    let amount = match (form.amount, amount) {
-        (current @ Amount::Gpus(_), Amount::Gpus(_))
-        | (current @ Amount::MemoryGb(_), Amount::MemoryGb(_)) => current,
-        (_, amount) => amount,
-    };
-    FindForm { amount, ..form }
+fn non_empty(value: &str) -> Option<String> {
+    (!value.is_empty()).then(|| value.to_string())
 }
 
-/// いつからの選択肢の値
+fn parse_positive(value: &str) -> Option<u32> {
+    value.trim().parse::<u32>().ok().filter(|n| *n > 0)
+}
+
+/// 予約開始日時のボタンの値
 pub fn when_value(when: When) -> String {
     match when {
         When::Now => "now".to_string(),
@@ -165,94 +188,5 @@ fn parse_time(value: &str) -> Option<NaiveTime> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn pick(value: &str) -> Changed<'_> {
-        Changed {
-            selected: Some(value),
-            ..Changed::default()
-        }
-    }
-
-    #[test]
-    fn choosing_when_and_a_date_time_is_remembered() {
-        let form = apply(FindForm::default(), ACTION_FIND_WHEN, &pick("at"));
-        let form = apply(form, ACTION_FIND_AT_DAY, &pick("2026-08-04"));
-        let form = apply(form, ACTION_FIND_AT_TIME, &pick("13:30"));
-
-        assert_eq!(form.when, When::At);
-        assert_eq!(form.at_day, NaiveDate::from_ymd_opt(2026, 8, 4));
-        assert_eq!(form.at_time, NaiveTime::from_hms_opt(13, 30, 0));
-        assert_eq!(
-            apply(form, ACTION_FIND_WHEN, &pick("in30")).when,
-            When::In(30)
-        );
-    }
-
-    #[test]
-    fn lengths_switch_between_presets_other_and_an_end_time() {
-        let other = apply(FindForm::default(), ACTION_FIND_LENGTH, &pick(LENGTH_OTHER));
-        assert!(other.length_other);
-        let three_hours = apply(other, ACTION_FIND_LENGTH_OTHER, &pick("180"));
-        assert_eq!(three_hours.length_minutes, Some(180));
-
-        let until = apply(three_hours, ACTION_FIND_LENGTH, &pick(LENGTH_UNTIL));
-        assert_eq!(until.length_minutes, None);
-        assert!(!until.length_other);
-
-        let day = apply(until, ACTION_FIND_LENGTH, &pick("1440"));
-        assert_eq!(day.length_minutes, Some(1440));
-    }
-
-    #[test]
-    fn amounts_keep_the_number_entered_for_their_kind() {
-        let three = apply(FindForm::default(), ACTION_FIND_COUNT, &pick("3"));
-        assert_eq!(three.amount, Amount::Gpus(3));
-        assert_eq!(
-            apply(three.clone(), ACTION_FIND_AMOUNT, &pick("gpus")).amount,
-            Amount::Gpus(3)
-        );
-        assert_eq!(
-            apply(three, ACTION_FIND_AMOUNT, &pick("room")).amount,
-            Amount::Room
-        );
-
-        assert_eq!(
-            apply(FindForm::default(), ACTION_FIND_MEMORY, &pick("たくさん")),
-            FindForm::default()
-        );
-    }
-
-    #[test]
-    fn changing_the_server_forgets_chosen_devices() {
-        let chosen = FindForm {
-            server: Some("Thalys".to_string()),
-            devices: vec![0, 1],
-            ..FindForm::default()
-        };
-
-        let any = apply(chosen, ACTION_FIND_SERVER, &pick(ANY_SERVER));
-
-        assert_eq!(any.server, None);
-        assert!(any.devices.is_empty());
-    }
-
-    #[test]
-    fn checkboxes_and_the_details_toggle() {
-        let devices = Changed {
-            selected_many: vec!["2", "3"],
-            ..Changed::default()
-        };
-        let form = apply(FindForm::default(), ACTION_FIND_DEVICES, &devices);
-        assert_eq!(form.devices, vec![2, 3]);
-
-        let nvlink = Changed {
-            selected_many: vec!["yes"],
-            ..Changed::default()
-        };
-        assert!(apply(form.clone(), ACTION_FIND_NVLINK, &nvlink).needs_nvlink);
-        assert!(!apply(form.clone(), ACTION_FIND_NVLINK, &Changed::default()).needs_nvlink);
-        assert!(apply(form, ACTION_FIND_DETAILS, &Changed::default()).details_open);
-    }
-}
+#[path = "form_update_tests.rs"]
+mod tests;

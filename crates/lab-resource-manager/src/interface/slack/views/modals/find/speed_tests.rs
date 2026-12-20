@@ -51,7 +51,7 @@ fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 8, 3, 0, 0, 0).unwrap()
 }
 
-/// 2週間に散らばる約500件の予約枠（4件に1件は譲ってよい）
+/// 2週間に散らばる約500件の予約枠（4件に1件は譲渡可）
 fn slots(config: &ResourceConfig) -> Vec<ReservedSlotView> {
     let catalog = config.catalog().unwrap();
     let gpus: Vec<_> = catalog.resources().to_vec();
@@ -88,7 +88,7 @@ fn finding_and_drawing_candidates_stays_fast() {
         },
         FindForm {
             amount: Amount::MemoryGb(320),
-            needs_nvlink: true,
+            nvlink_required: true,
             length_minutes: Some(4320),
             ..FindForm::default()
         },
@@ -108,7 +108,12 @@ fn finding_and_drawing_candidates_stays_fast() {
                     panic!("GPU を探す");
                 };
                 let candidates = find_candidates(&requirement, length, &starts, &catalog, &slots);
-                let _view = view::build(&form, &Found::Candidates(candidates), &config, now());
+                let _view = view::build(
+                    &form,
+                    &Found::Candidates(candidates, Default::default()),
+                    &config,
+                    now(),
+                );
                 started.elapsed().as_millis()
             })
             .collect();

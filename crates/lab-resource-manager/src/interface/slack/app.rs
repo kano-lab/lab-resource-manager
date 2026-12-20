@@ -5,7 +5,10 @@
 use crate::application::idle_notice_log::IdleNoticeLog;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::infrastructure::config::ResourceConfig;
-use crate::interface::slack::constants::{CALLBACK_FIND_CONFIRM, REGISTRATION_THEN_RESERVE};
+use crate::interface::slack::block_actions::find_modal;
+use crate::interface::slack::constants::{
+    CALLBACK_FIND, CALLBACK_FIND_CONFIRM, REGISTRATION_THEN_RESERVE,
+};
 use crate::interface::slack::dependencies::{SlackRepositories, SlackUseCases};
 use crate::interface::slack::latency::{self, InteractionLatency};
 use crate::interface::slack::utility::{extract_form_data, user_feedback};
@@ -222,6 +225,19 @@ where
             .ok_or("App の状態が見つかりません")?
             .clone();
 
+        // 「この条件で探す」は、入れた台数・人数で探し直した画面を、送信への応答で返す
+        if let SlackInteractionEvent::ViewSubmission(view_submission) = &event
+            && callback_id_of(view_submission).as_deref() == Some(CALLBACK_FIND)
+        {
+            let view = find_modal::refresh_from_submission(&app, view_submission).await;
+            if let Some(operation) = &operation {
+                app.latency.record(operation, received_at.elapsed());
+            }
+            return Ok(SlackInteractionResponse::ViewSubmission(
+                SlackViewSubmissionResponse::Update(SlackViewSubmissionUpdateResponse::new(view)),
+            ));
+        }
+
         // Socket Modeには即座に応答を返すため、処理を非同期タスクでspawn
         tokio::spawn(async move {
             let result = app.route_interaction(event.clone()).await;
@@ -366,5 +382,13 @@ where
 
     pub fn http_client(&self) -> &reqwest::Client {
         &self.http_client
+    }
+}
+
+/// 送られたモーダルのコールバックID
+fn callback_id_of(view_submission: &SlackInteractionViewSubmissionEvent) -> Option<String> {
+    match &view_submission.view.view {
+        SlackView::Modal(modal) => modal.callback_id.as_ref().map(|id| id.to_string()),
+        _ => None,
     }
 }

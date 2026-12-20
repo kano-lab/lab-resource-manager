@@ -249,7 +249,7 @@ where
     }
 
     #[tool(
-        description = "単発予約を作る（GPUサーバーまたは部屋）。sharing で、他の人が同じリソースを同じ時間に予約してよいかを決められる（exclusive: 使わせない、shared: shared どうしなら重なってよい、yieldable: 重ねられたら重なった時間を譲る）"
+        description = "単発予約を作る（GPUサーバーまたは部屋）。sharing で、他の人が同じリソースを同じ時間に予約してよいかを決められる（exclusive: 占有、shared: shared どうしなら重なってよい、yieldable: 重ねられたら重なった時間を譲る）"
     )]
     async fn create_reservation(
         &self,

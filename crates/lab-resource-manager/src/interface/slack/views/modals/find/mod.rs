@@ -16,5 +16,7 @@ pub mod form;
 pub mod form_update;
 pub mod outcome;
 #[cfg(test)]
+mod preview_dump;
+#[cfg(test)]
 mod speed_tests;
 pub mod view;

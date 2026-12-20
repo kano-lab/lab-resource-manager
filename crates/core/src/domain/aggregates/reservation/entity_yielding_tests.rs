@@ -23,7 +23,7 @@ fn holder() -> EmailAddress {
     EmailAddress::new("holder@example.com".to_string()).unwrap()
 }
 
-/// 10時から18時の、譲ってよい単発予約
+/// 10時から18時の、譲渡可の単発予約
 fn yieldable() -> Reservation {
     Reservation::one_time(holder(), period(10, 18), vec![gpu()], None)
         .unwrap()
