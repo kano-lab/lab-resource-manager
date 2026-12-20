@@ -94,7 +94,7 @@ where
     );
 }
 
-/// 読んだあとに取り消された予約は、書き戻しても作り直されない
+/// 読んだあとにキャンセルされた予約は、書き戻しても作り直されない
 async fn a_reservation_cancelled_meanwhile_is_not_recreated<R>(repository: &R)
 where
     R: ReservationRepository,
@@ -117,7 +117,7 @@ where
     assert!(repository.find(reservation.id()).await.unwrap().is_none());
 }
 
-/// 取り消した予約を保存すると、保存先から無くなる
+/// キャンセルした予約を保存すると、保存先から無くなる
 async fn saving_a_cancelled_reservation_removes_it<R>(repository: &R)
 where
     R: ReservationRepository,
@@ -138,7 +138,7 @@ where
     );
 }
 
-/// 保存する前に取り消した予約は、保存しても何も起きない
+/// 保存する前にキャンセルした予約は、保存しても何も起きない
 async fn a_reservation_cancelled_before_saving_leaves_nothing<R>(repository: &R)
 where
     R: ReservationRepository,

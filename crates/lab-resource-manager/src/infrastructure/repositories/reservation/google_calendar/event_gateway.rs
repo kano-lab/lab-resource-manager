@@ -278,7 +278,7 @@ impl GoogleCalendarEventGateway {
                 RepositoryError::Unknown(format!("Calendar API の応答を読めません: {}", e))
             }),
             // 版が違う（412）、または消えている（404・410）。読んでから書くまでの間に
-            // 誰かが変えたか取り消した
+            // 誰かが変えたかキャンセルした
             404 | 410 | 412 => Err(RepositoryError::Conflict),
             _ => Err(RepositoryError::ConnectionError(format!(
                 "Calendar API error {}: {}",

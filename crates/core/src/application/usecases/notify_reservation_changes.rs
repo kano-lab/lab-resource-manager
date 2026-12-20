@@ -32,7 +32,7 @@ where
     /// 変更を監視する期間の長さ
     ///
     /// 前回と今回の状態を突き合わせて差分を通知するため、範囲を狭めると
-    /// 範囲外に出た予約が取り消しとして扱われる。用途に見合う長さを与える必要がある。
+    /// 範囲外に出た予約がキャンセルとして扱われる。用途に見合う長さを与える必要がある。
     watch_window: Duration,
     previous_reservations: tokio::sync::Mutex<HashMap<ReservationId, Reservation>>,
     clock: Arc<dyn Clock>,

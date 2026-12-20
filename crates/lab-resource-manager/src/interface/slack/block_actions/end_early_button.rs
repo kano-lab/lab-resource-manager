@@ -83,7 +83,7 @@ where
         super::cancel_button::settle_notification(
             app,
             block_actions,
-            &format!("⏹️ <@{}> が今で終了しました", user.id),
+            &format!("⏹️ <@{}> が今すぐ返却しました", user.id),
         )
         .await;
     }

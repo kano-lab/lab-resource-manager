@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 /// メッセージテンプレート設定
 ///
-/// 通知の種類（予約の作成・変更・取り消し、定期予約の予約枠1つの変更・取り消し、競合）ごとの
+/// 通知の種類（予約の作成・変更・キャンセル、定期予約の予約枠1つの変更・キャンセル、競合）ごとの
 /// メッセージテンプレートを定義。
 /// プレースホルダー: `{user}`, `{resource}`, `{time}`, `{notes}`, `{resource_label}`
 /// （定期予約のテンプレートでは加えて`{recurrence}`）
@@ -27,7 +27,7 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub ended_early: Option<String>,
 
-    /// 単発予約の取り消し時のテンプレート
+    /// 単発予約のキャンセル時のテンプレート
     ///
     /// 以前の設定キー`deleted`も受け付ける。
     #[serde(default, alias = "deleted")]
@@ -54,7 +54,7 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub recurring_updated: Option<String>,
 
-    /// 定期予約取り消し時のテンプレート
+    /// 定期予約キャンセル時のテンプレート
     #[serde(default)]
     pub recurring_cancelled: Option<String>,
 
@@ -68,7 +68,7 @@ pub struct TemplateConfig {
     #[serde(default)]
     pub slot_ended_early: Option<String>,
 
-    /// 定期予約の予約枠が1つだけ取り消されたときのテンプレート
+    /// 定期予約の予約枠が1つだけキャンセルされたときのテンプレート
     #[serde(default)]
     pub slot_cancelled: Option<String>,
 }

@@ -106,9 +106,9 @@ impl SlackSender {
 
     /// メッセージブロックを構築（イベントに応じてボタンを追加）
     fn build_message_blocks(message: &str, context: &NotificationContext) -> Vec<SlackBlock> {
-        // ボタンは予約枠に対する操作（更新・今で終了・取り消し）なので、対象の予約枠が
+        // ボタンは予約枠に対する操作（更新・今で終了・キャンセル）なので、対象の予約枠が
         // ちょうど1つに決まり、まだ手を入れられる場合にだけ付ける。今で終了した予約枠や
-        // 取り消された予約には付けない。単発予約は予約枠を1つだけ持つので、予約のIDが
+        // キャンセルされた予約には付けない。単発予約は予約枠を1つだけ持つので、予約のIDが
         // そのまま予約枠のIDになる。定期予約全体を指す通知からは対象の予約枠を決められない
         let actionable_slot_id = match context.event {
             ReservationEvent::Reserved(reservation) | ReservationEvent::Changed(reservation)
@@ -155,7 +155,7 @@ impl SlackSender {
                             "type": "button",
                             "text": {
                                 "type": "plain_text",
-                                "text": "⏹️ 今で終了"
+                                "text": "⏹️ 今すぐ返却"
                             },
                             "action_id": ACTION_END_RESERVED_SLOT_EARLY,
                             "value": slot_id
@@ -164,16 +164,16 @@ impl SlackSender {
                             "type": "button",
                             "text": {
                                 "type": "plain_text",
-                                "text": "❌ 取り消す"
+                                "text": "❌ キャンセル"
                             },
                             "style": "danger",
                             "action_id": ACTION_CANCEL_RESERVED_SLOT,
                             "value": slot_id,
-                            // 押し間違いで予約が消えないよう、取り消す前に確かめる
+                            // 押し間違いで予約が消えないよう、キャンセルする前に確かめる
                             "confirm": {
-                                "title": { "type": "plain_text", "text": "予約を取り消しますか？" },
-                                "text": { "type": "mrkdwn", "text": "取り消した予約は元に戻せません。" },
-                                "confirm": { "type": "plain_text", "text": "取り消す" },
+                                "title": { "type": "plain_text", "text": "予約をキャンセルしますか？" },
+                                "text": { "type": "mrkdwn", "text": "キャンセルした予約は元に戻せません。" },
+                                "confirm": { "type": "plain_text", "text": "キャンセルする" },
                                 "deny": { "type": "plain_text", "text": "やめる" },
                                 "style": "danger"
                             }

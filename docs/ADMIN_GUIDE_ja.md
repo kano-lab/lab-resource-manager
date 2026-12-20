@@ -164,13 +164,13 @@ timezone = "Asia/Tokyo"
 created = "{user}が{resource}を{time}使います"
 updated = "{user}が予約を変更: {resource} {time}"
 ended_early = "{user}が予約を今で終了: {resource} {time}"
-cancelled = "{user}が予約を取り消し: {resource}"
+cancelled = "{user}が予約をキャンセル: {resource}"
 recurring_created = "{user}が{resource}を定期予約: {recurrence} {time}"
 recurring_updated = "{user}が定期予約を変更: {resource} {recurrence}"
-recurring_cancelled = "{user}が定期予約を取り消し: {resource} {recurrence}"
+recurring_cancelled = "{user}が定期予約をキャンセル: {resource} {recurrence}"
 slot_updated = "{user}が定期予約の予約枠を変更: {resource} {time}"
 slot_ended_early = "{user}が定期予約の予約枠を今で終了: {resource} {time}"
-slot_cancelled = "{user}が定期予約の予約枠を取り消し: {resource} {time}"
+slot_cancelled = "{user}が定期予約の予約枠をキャンセル: {resource} {time}"
 conflict = "{user}が既に{resource}を{time}で予約済みです"
 conflict_item = "👤 {user}\n📅 {time}\n{resource_label}\n{resource}{notes}"
 
@@ -185,10 +185,10 @@ date_format = "md"           # 日付フォーマット
 
 | テンプレート | 使われるとき |
 | --- | --- |
-| `created`/`updated`/`cancelled` | 単発予約が作られた・変更された・取り消された |
+| `created`/`updated`/`cancelled` | 単発予約が作られた・変更された・キャンセルされた |
 | `ended_early` | 単発予約を今で終了した。未設定なら、`updated`を設定していればそれを、していなければ既定を使う |
-| `recurring_created`/`recurring_updated`/`recurring_cancelled` | 定期予約が作られた・複数の予約枠に及んで変更された・取り消された |
-| `slot_updated`/`slot_cancelled` | 定期予約の予約枠が1つだけ変更された・取り消された |
+| `recurring_created`/`recurring_updated`/`recurring_cancelled` | 定期予約が作られた・複数の予約枠に及んで変更された・キャンセルされた |
+| `slot_updated`/`slot_cancelled` | 定期予約の予約枠が1つだけ変更された・キャンセルされた |
 | `slot_ended_early` | 定期予約の予約枠を1つ今で終了した。未設定なら、`slot_updated`を設定していればそれを、していなければ既定を使う |
 
 定期予約は予約枠の数だけ通知されることはなく、1件にまとめて通知されます。
@@ -381,7 +381,7 @@ cronが停止した場合に古い利用状況を「今も使用中」と誤判�
 この猶予はプロセスが立っていない場合（`IDLE_RESERVATION_THRESHOLD_SECS`）より長く取っています。
 待機させること自体に意味がある使い方は立ち上げ直しに時間がかかり、同じ物差しで急かすと
 手を止めさせてしまうためです。DMは終了を強いるものではなく、「今で終了する / まだ使う /
-予約を取り消す」の3択を尋ねるものです。
+予約をキャンセルする」の3択を尋ねるものです。
 
 「まだ使う」を選ぶと`IDLE_NOTICE_SILENCE_SECS`のあいだ黙ります。無期限ではありません。
 「まだ使う」は使うつもりだという申告であって、その予約が終わるまで何をしても構わないという
@@ -429,7 +429,7 @@ Slackアカウントも紐付いたメールアドレスにリンクされてい
 ### 7. MCPサーバーの設定（オプション）
 
 Claude Codeなどのエージェントから、LRM本体プロセス内に組み込まれたMCP（Model Context
-Protocol）サーバー経由で予約の閲覧・作成・変更・今で終了・取り消しができます。新しいバイナリや
+Protocol）サーバー経由で予約の閲覧・作成・変更・今で終了・キャンセルができます。新しいバイナリや
 systemdサービスは不要で、既存の`lab-resource-manager`プロセス内にHTTP/SSEリスナーが
 追加のタスクとして起動します。Googleサービスアカウントキーは引き続きLRM本体のホスト
 1箇所にしか存在しません。
@@ -538,11 +538,11 @@ CA証明書を信頼させること自体は受動的な設定で、誰にも新
 | `create_reservation` | 単発予約を作る（GPUサーバーまたは部屋）。`sharing` で、他の人が同じリソースを同じ時間に予約してよいかを決める: `exclusive`（既定、使わせない）、`shared`（`shared` どうしなら重なってよい）、`yieldable`（誰でも重ねて予約でき、重なった時間を譲る。元の予約者には Slack の DM で知らせる） |
 | `update_reserved_slot` | 自分の予約枠の時間・備考を変更 |
 | `end_reserved_slot_early` | 進行中の自分の予約枠を今の時点で終了し、残り時間を解放 |
-| `cancel_reserved_slot` | 自分の予約枠を1つ取り消す（定期予約の他の予約枠は残る） |
-| `cancel_reservation` | 自分の予約を丸ごと取り消す（定期予約ならすべての予約枠） |
+| `cancel_reserved_slot` | 自分の予約枠を1つキャンセルする（定期予約の他の予約枠は残る） |
+| `cancel_reservation` | 自分の予約を丸ごとキャンセルする（定期予約ならすべての予約枠） |
 
 書き込み系ツールは、呼び出し元のBearerトークンに紐づくメールアドレスを予約者として扱います。
-他人の予約の変更・取り消しは、`/reserve`と同じ認可ルール（予約者本人のみ）により拒否されます。
+他人の予約の変更・キャンセルは、`/reserve`と同じ認可ルール（予約者本人のみ）により拒否されます。
 
 TLSの動作自体（自己署名証明書でのハンドシェイク成立、CA未信頼時の拒否、認証ミドルウェアが
 TLS層とは独立してBearerトークンを要求すること）は開発環境で確認済みです。
@@ -669,7 +669,7 @@ change detection pass finished
 量が多いため、特定の問題を調べるときに使うもので、通常運用向けではありません。
 
 **ログに含まれる個人情報**: ログには予約者のメールアドレスとOSユーザー名が含まれます。これは意図的なもので、
-誰が予約し、誰が取り消したかを後から答えられるようにするためです。閲覧できるのはjournaldを読める範囲
+誰が予約し、誰がキャンセルしたかを後から答えられるようにするためです。閲覧できるのはjournaldを読める範囲
 （`adm`および`systemd-journal`グループ）に限られます。外部のログ収集サービスへ転送する場合は、
 この個人情報がホストの外へ出ることになるため、許容できるかを先に判断してください。
 

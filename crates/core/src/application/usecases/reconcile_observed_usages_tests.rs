@@ -849,7 +849,7 @@ async fn the_unauthorized_notice_is_forgotten_once_the_reservation_ends() {
     usecase.poll_once().await.unwrap();
     assert_eq!(notifier.notified().len(), 1);
 
-    // 予約が取り消され、進行中の予約がなくなる
+    // 予約がキャンセルされ、進行中の予約がなくなる
     repo.delete_reservation(reservation.reservation_id());
     usecase.poll_once().await.unwrap();
 

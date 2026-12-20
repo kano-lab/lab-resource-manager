@@ -1400,7 +1400,7 @@ mod recurring {
         assert_eq!(
             keys,
             vec![at(11, 23), at(12, 7)],
-            "取り消した回は無く、動かした回は動かした先にある"
+            "キャンセルした回は無く、動かした回は動かした先にある"
         );
         assert_eq!(
             reservation.slot(&at(11, 23)).unwrap().time_period().start(),
@@ -1534,7 +1534,7 @@ mod recurring {
     async fn a_change_someone_else_made_to_another_occurrence_is_a_conflict() {
         let (repository, gateway) = repository_with(vec![weekly_event()]);
         let mut reservation = repository.find(&series_id()).await.unwrap().unwrap();
-        // 読んだあとに、別の回を誰かが取り消した。カレンダーは繰り返しイベントの版も変える
+        // 読んだあとに、別の回を誰かがキャンセルした。カレンダーは繰り返しイベントの版も変える
         let mut someone_else = repository.find(&series_id()).await.unwrap().unwrap();
         someone_else.cancel_slot(&at(12, 7), &holder()).unwrap();
         repository.save(&mut someone_else).await.unwrap();
@@ -1549,9 +1549,12 @@ mod recurring {
         let stored = repository.find(&series_id()).await.unwrap().unwrap();
         assert!(
             stored.slot(&at(11, 30)).is_some(),
-            "断った取り消しは書かない"
+            "断ったキャンセルは書かない"
         );
-        assert!(stored.slot(&at(12, 7)).is_none(), "別の人の取り消しは残る");
+        assert!(
+            stored.slot(&at(12, 7)).is_none(),
+            "別の人のキャンセルは残る"
+        );
         assert_eq!(gateway.deleted().len(), 1);
     }
 

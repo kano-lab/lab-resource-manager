@@ -2,7 +2,7 @@
 //!
 //! 既存のユースケース層をそのまま呼び出す薄いアダプタ。新しい業務ロジックは持たない。
 //!
-//! ツールの名前はユビキタス言語に従う。予約（単発予約・定期予約）は作る・取り消すの単位、
+//! ツールの名前はユビキタス言語に従う。予約（単発予約・定期予約）は作成とキャンセルの単位、
 //! 予約枠は予約が実際に押さえている時間で、一覧・更新・今で終了は予約枠に対して行う。
 
 use crate::application::usecases::{
@@ -35,7 +35,7 @@ pub struct McpUseCases<R: ReservationRepository + ReservedSlotQuery> {
     pub create_reservation: Arc<CreateReservationUseCase<R>>,
     /// 予約を取得する
     pub get_reservation: Arc<GetReservationUseCase<R>>,
-    /// 予約を取り消す
+    /// 予約をキャンセルする
     pub cancel_reservation: Arc<CancelReservationUseCase<R>>,
     /// 指定期間の予約枠を一覧する
     pub list_reserved_slots: Arc<ListReservedSlotsUseCase<R>>,
@@ -47,7 +47,7 @@ pub struct McpUseCases<R: ReservationRepository + ReservedSlotQuery> {
     pub update_reserved_slot: Arc<UpdateReservedSlotUseCase<R>>,
     /// 進行中の予約枠を今で終了する
     pub end_reserved_slot_early: Arc<EndReservedSlotEarlyUseCase<R>>,
-    /// 予約枠を取り消す
+    /// 予約枠をキャンセルする
     pub cancel_reserved_slot: Arc<CancelReservedSlotUseCase<R>>,
     /// リソースの空きを調べる
     pub check_resource_availability:
@@ -346,7 +346,7 @@ where
     }
 
     #[tool(
-        description = "自分の予約枠を1つ取り消す。単発予約の予約枠なら、その単発予約が無くなる。定期予約の予約枠なら、その予約枠だけが無くなり、定期予約と他の予約枠は残る"
+        description = "自分の予約枠を1つキャンセルする。単発予約の予約枠なら、その単発予約が無くなる。定期予約の予約枠なら、その予約枠だけが無くなり、定期予約と他の予約枠は残る"
     )]
     async fn cancel_reserved_slot(
         &self,
@@ -363,10 +363,10 @@ where
             .await
         {
             Ok(ReservationEvent::SlotCancelled { .. }) => Ok(success_text(
-                "予約枠を取り消しました（定期予約と他の予約枠は残っています）",
+                "予約枠をキャンセルしました（定期予約と他の予約枠は残っています）",
             )),
             Ok(event) => Ok(success_text(&format!(
-                "予約枠を取り消しました。単発予約 {} も無くなりました",
+                "予約枠をキャンセルしました。単発予約 {} も無くなりました",
                 event.subject_id()
             ))),
             Err(e) => Ok(tool_error(e)),
@@ -374,7 +374,7 @@ where
     }
 
     #[tool(
-        description = "自分の予約を丸ごと取り消す。定期予約を指定した場合は、すべての予約枠が無くなる。予約枠を1つだけ取り消したい場合はcancel_reserved_slotを使う"
+        description = "自分の予約を丸ごとキャンセルする。定期予約を指定した場合は、すべての予約枠が無くなる。予約枠を1つだけキャンセルしたい場合はcancel_reserved_slotを使う"
     )]
     async fn cancel_reservation(
         &self,
@@ -385,7 +385,7 @@ where
         let id = ReservationId::from_string(params.id);
 
         match self.usecases.cancel_reservation.execute(&id, &caller).await {
-            Ok(_) => Ok(success_text("予約を取り消しました")),
+            Ok(_) => Ok(success_text("予約をキャンセルしました")),
             Err(e) => Ok(tool_error(e)),
         }
     }
@@ -399,7 +399,7 @@ where
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
         info.instructions = Some(
-            "lab-resource-manager の予約を扱うツール群。予約（単発予約・定期予約）は作る・取り消すの単位、\
+            "lab-resource-manager の予約を扱うツール群。予約（単発予約・定期予約）は作成とキャンセルの単位、\
             予約枠は予約が実際に押さえている時間で、単発予約は1つ、定期予約は繰り返しの数だけ持つ。\
             一覧・変更・今で終了は予約枠に対して行う。予約できるリソースとその空きも調べられる。\
             書き込み系ツールは呼び出し元のBearerトークンに紐づくメールアドレスを予約者として扱う。"

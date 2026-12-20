@@ -106,7 +106,7 @@ fn a_slot_that_has_not_started_cannot_end_early() {
 
     assert!(
         matches!(error, ReservationError::NotYetStarted { .. }),
-        "使った時間がない予約枠は締められない（取り消しの領分）: {error:?}"
+        "使った時間がない予約枠は締められない（キャンセルの領分）: {error:?}"
     );
 }
 
@@ -241,7 +241,7 @@ fn cancelling_the_slot_of_a_one_time_reservation_cancels_the_reservation() {
     assert_eq!(event, ReservationEvent::Cancelled(reservation.clone()));
     assert!(
         reservation.slot(&OccurrenceKey::Only).is_none(),
-        "取り消した予約には予約枠が無い"
+        "キャンセルした予約には予約枠が無い"
     );
 }
 
@@ -445,7 +445,7 @@ mod recurring {
                 reservation: reservation.clone(),
                 slot: before
             },
-            "取り消した予約枠は取り消す前の姿で伝える"
+            "キャンセルした予約枠はキャンセルする前の姿で伝える"
         );
         let error = reservation.cancel_slot(&at(11, 23), &holder()).unwrap_err();
         assert!(

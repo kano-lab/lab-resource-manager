@@ -56,7 +56,7 @@ fn period_text(period: &crate::domain::common::TimePeriod) -> String {
 fn yield_text(notice: &YieldNotice, taker: &str) -> String {
     let outcome = match notice.yielded.remaining() {
         Some(remaining) => format!("残った予約: {}", period_text(remaining)),
-        None => "予約の時間をすべて譲ったので、この予約は取り消されました".to_string(),
+        None => "予約の時間をすべて譲ったので、この予約はキャンセルされました".to_string(),
     };
     let requirement = notice
         .requirement
@@ -119,6 +119,6 @@ mod tests {
     fn giving_everything_says_the_reservation_is_gone() {
         let text = yield_text(&notice((9, 19)), "<@U1>");
 
-        assert!(text.contains("取り消されました"), "{text}");
+        assert!(text.contains("キャンセルされました"), "{text}");
     }
 }

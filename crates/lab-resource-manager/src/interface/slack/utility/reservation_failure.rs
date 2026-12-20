@@ -13,14 +13,14 @@ use crate::domain::ports::repositories::RepositoryError;
 pub fn end_early_message(failure: &ApplicationError) -> String {
     match failure {
         ApplicationError::Reservation(ReservationError::NotYetStarted { .. }) => {
-            "ℹ️ この予約枠はまだ始まっていません。使わないのであれば「❌ 取り消す」で取り消してください。"
+            "ℹ️ この予約枠はまだ始まっていません。使わないのであれば「❌ キャンセル」でキャンセルしてください。"
                 .to_string()
         }
         ApplicationError::Reservation(ReservationError::AlreadyEnded { .. }) => {
             "ℹ️ この予約枠はすでに終わっています。".to_string()
         }
         ApplicationError::Repository(RepositoryError::NotFound) => {
-            "❌ この予約枠は見つかりませんでした。すでに取り消されている可能性があります。"
+            "❌ この予約枠は見つかりませんでした。すでにキャンセルされている可能性があります。"
                 .to_string()
         }
         ApplicationError::Unauthorized(_) => "❌ 自分の予約枠だけを終了できます。".to_string(),
@@ -28,29 +28,31 @@ pub fn end_early_message(failure: &ApplicationError) -> String {
     }
 }
 
-/// 予約枠を取り消したことを伝える文面
+/// 予約枠をキャンセルしたことを伝える文面
 ///
-/// 単発予約の予約枠を取り消すと予約ごと無くなるが、定期予約の予約枠を取り消しても、
+/// 単発予約の予約枠をキャンセルすると予約ごと無くなるが、定期予約の予約枠をキャンセルしても、
 /// 定期予約と他の予約枠は残る。何が無くなり何が残ったのかを取り違えないよう、
-/// 取り消しで起きた出来事に合わせて言い分ける。
+/// キャンセルで起きた出来事に合わせて言い分ける。
 pub fn cancelled_message(event: &ReservationEvent) -> String {
     match event {
         ReservationEvent::SlotCancelled { .. } => {
-            "✅ この予約枠を取り消しました。定期予約の他の予約枠はそのまま残っています。"
+            "✅ この予約枠をキャンセルしました。定期予約の他の予約枠はそのまま残っています。"
                 .to_string()
         }
-        _ => "✅ 予約を取り消しました。".to_string(),
+        _ => "✅ 予約をキャンセルしました。".to_string(),
     }
 }
 
-/// 予約枠を取り消せなかった理由
+/// 予約枠をキャンセルできなかった理由
 pub fn cancel_message(failure: &ApplicationError) -> String {
     match failure {
         ApplicationError::Repository(RepositoryError::NotFound) => {
-            "ℹ️ この予約枠はすでに取り消されています。".to_string()
+            "ℹ️ この予約枠はすでにキャンセルされています。".to_string()
         }
-        ApplicationError::Unauthorized(_) => "❌ 自分の予約枠だけを取り消せます。".to_string(),
-        other => format!("❌ 予約枠を取り消せませんでした: {}", other),
+        ApplicationError::Unauthorized(_) => {
+            "❌ 自分の予約枠だけをキャンセルできます。".to_string()
+        }
+        other => format!("❌ 予約枠をキャンセルできませんでした: {}", other),
     }
 }
 
@@ -69,8 +71,8 @@ mod tests {
         ));
 
         assert!(
-            message.contains("取り消"),
-            "取り消しが正しい操作であることを伝えるべき: {message}"
+            message.contains("キャンセル"),
+            "キャンセルが正しい操作であることを伝えるべき: {message}"
         );
     }
 
@@ -90,7 +92,10 @@ mod tests {
     fn a_reservation_that_is_already_gone_is_reported_as_such() {
         let message = cancel_message(&ApplicationError::Repository(RepositoryError::NotFound));
 
-        assert!(message.contains("すでに取り消されています"), "{message}");
+        assert!(
+            message.contains("すでにキャンセルされています"),
+            "{message}"
+        );
     }
 
     #[test]
@@ -150,7 +155,7 @@ mod tests {
         );
         assert_eq!(
             cancelled_message(&reservation_cancelled),
-            "✅ 予約を取り消しました。"
+            "✅ 予約をキャンセルしました。"
         );
     }
 }

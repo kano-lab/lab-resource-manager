@@ -1,6 +1,6 @@
 //! 未使用の予約を知らせるDMのボタンハンドラ
 //!
-//! 予約者に示す3つの答え（今で終了する・まだ使う・予約を取り消す）を扱う。
+//! 予約者に示す3つの答え（今で終了する・まだ使う・予約をキャンセルする）を扱う。
 //! いずれも押したあとはメッセージを結果で置き換え、ボタンを残さない。
 
 use crate::domain::aggregates::reservation::value_objects::ReservedSlotId;
@@ -118,7 +118,7 @@ where
     }
 }
 
-/// 「予約を取り消す」に答える
+/// 「予約をキャンセルする」に答える
 async fn cancel<R>(
     app: &SlackApp<R>,
     slot_id: &ReservedSlotId,

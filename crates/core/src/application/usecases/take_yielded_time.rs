@@ -10,9 +10,9 @@ use tracing::{info, warn};
 
 /// 重なった予約枠に時間を譲らせ、元の予約者へ知らせる
 ///
-/// 新しい予約を保存したあとに呼ぶ。譲らせるのに失敗しても新しい予約は取り消さず、
+/// 新しい予約を保存したあとに呼ぶ。譲らせるのに失敗しても新しい予約はキャンセルせず、
 /// 警告を残す（予約が重なったまま残るが、元の予約者の予約は失われない）。
-/// 知らせるのに失敗しても、譲ったことは取り消さない。
+/// 知らせるのに失敗しても、譲ったことは元に戻さない。
 pub(super) async fn take_yielded_time<R: ReservationRepository + ?Sized>(
     repository: &R,
     notifier: Option<&dyn YieldNotifier>,

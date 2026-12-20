@@ -44,7 +44,7 @@ impl<R: ReservationRepository + ReservedSlotQuery> UpdateReservedSlotUseCase<R> 
     /// - 指定されたIDの予約枠が見つからない場合
     /// - 操作者が予約者でない場合
     /// - 新しい時間枠が競合する場合
-    /// - 読んだあとに予約が変更または取り消されていた場合（`RepositoryError::Conflict`）
+    /// - 読んだあとに予約が変更またはキャンセルされていた場合（`RepositoryError::Conflict`）
     /// - リポジトリエラー
     pub async fn execute(
         &self,

@@ -5,9 +5,9 @@ use crate::domain::ports::repositories::{RepositoryError, ReservationRepository}
 use std::sync::Arc;
 use tracing::info;
 
-/// 予約を取り消すユースケース
+/// 予約をキャンセルするユースケース
 ///
-/// 定期予約を取り消すと、そのすべての予約枠が無くなる。予約枠を1つだけ取り消すのは
+/// 定期予約をキャンセルすると、そのすべての予約枠が無くなる。予約枠を1つだけキャンセルするのは
 /// `CancelReservedSlotUseCase`が担う。
 pub struct CancelReservationUseCase<R: ReservationRepository> {
     repository: Arc<R>,
@@ -22,19 +22,19 @@ impl<R: ReservationRepository> CancelReservationUseCase<R> {
         Self { repository }
     }
 
-    /// 予約を取り消す
+    /// 予約をキャンセルする
     ///
     /// # Arguments
     /// * `id` - 予約ID
     /// * `requested_by` - 操作者のメールアドレス（予約者本人であること）
     ///
     /// # Returns
-    /// 取り消しによって起きた出来事
+    /// キャンセルによって起きた出来事
     ///
     /// # Errors
     /// - 指定されたIDの予約が見つからない場合（予約枠IDを指定した場合を含む）
     /// - 操作者が予約者でない場合
-    /// - 読んだあとに予約が変更または取り消されていた場合（`RepositoryError::Conflict`）
+    /// - 読んだあとに予約が変更またはキャンセルされていた場合（`RepositoryError::Conflict`）
     /// - リポジトリエラー
     pub async fn execute(
         &self,

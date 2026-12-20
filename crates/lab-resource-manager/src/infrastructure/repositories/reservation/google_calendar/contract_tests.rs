@@ -603,7 +603,7 @@ async fn one_occurrence_is_written_by_its_instance_id(calendar: &Calendar) {
         "回も、古い版での書き換えは断られる: {stale:?}"
     );
 
-    // 3回目を取り消す
+    // 3回目をキャンセルする
     let third_version = gateway
         .get_event(calendar_id, &instance_id(&id, third))
         .await
@@ -628,11 +628,11 @@ async fn one_occurrence_is_written_by_its_instance_id(calendar: &Calendar) {
         "1つの回を変えると、繰り返しイベントそのものの版も変わる"
     );
 
-    // 変えた回と取り消した回が、繰り返しイベントの回のイベントとして読める
+    // 変えた回とキャンセルした回が、繰り返しイベントの回のイベントとして読める
     let ical_uid = ical_uid.as_str();
     let events = calendar
         .eventually(
-            "変えた回と取り消した回が、回のイベントとして読める",
+            "変えた回とキャンセルした回が、回のイベントとして読める",
             || async move {
                 let events = gateway.list_series(calendar_id, ical_uid).await?;
                 let moved = events
@@ -655,7 +655,7 @@ async fn one_occurrence_is_written_by_its_instance_id(calendar: &Calendar) {
     );
 }
 
-/// 単発予約をアダプタ越しに作り、読み、書き換え、取り消す
+/// 単発予約をアダプタ越しに作り、読み、書き換え、キャンセルする
 async fn a_one_time_reservation_round_trips(calendar: &Calendar) {
     let repository = calendar.repository();
     let start = calendar.some_day();
@@ -718,7 +718,7 @@ async fn a_one_time_reservation_round_trips(calendar: &Calendar) {
     assert!(repository.find(reservation.id()).await.unwrap().is_none());
 }
 
-/// 定期予約をアダプタ越しに読み、1つの回を変え・取り消し、予約ごと取り消す
+/// 定期予約をアダプタ越しに読み、1つの回を変え・キャンセル、予約ごとキャンセルする
 async fn a_recurring_reservation_round_trips(calendar: &Calendar) {
     let repository = calendar.repository();
     let id = new_event_id();
@@ -747,16 +747,19 @@ async fn a_recurring_reservation_round_trips(calendar: &Calendar) {
     let repository_ref = &repository;
     let (reservation_ref, second_ref, third_ref) = (&reservation_id, &second, &third);
     let stored = calendar
-        .eventually("変えた回と取り消した回が読める", || async move {
-            let Some(stored) = repository_ref.find(reservation_ref).await? else {
-                return Ok(None);
-            };
-            let changed = stored
-                .slot(third_ref)
-                .and_then(|slot| slot.notes().cloned())
-                .is_some_and(|notes| notes.contains("この回だけ"));
-            Ok((stored.slot(second_ref).is_none() && changed).then_some(stored))
-        })
+        .eventually(
+            "変えた回とキャンセルした回が読める",
+            || async move {
+                let Some(stored) = repository_ref.find(reservation_ref).await? else {
+                    return Ok(None);
+                };
+                let changed = stored
+                    .slot(third_ref)
+                    .and_then(|slot| slot.notes().cloned())
+                    .is_some_and(|notes| notes.contains("この回だけ"));
+                Ok((stored.slot(second_ref).is_none() && changed).then_some(stored))
+            },
+        )
         .await;
     assert!(
         stored.slot(&OccurrenceKey::At(first)).is_some(),

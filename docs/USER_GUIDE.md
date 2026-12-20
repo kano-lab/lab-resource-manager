@@ -187,9 +187,9 @@ Notifications about a one-time reservation, and about a single reserved slot of 
 reservation, carry buttons for acting on that reserved slot.
 
 - **🔄 更新 (Update)**: Change the time or the notes of the reserved slot
-- **⏹️ 今で終了 (End now)**: End a running reserved slot at this moment and open the remaining
+- **⏹️ 今すぐ返却 (End now)**: End a running reserved slot at this moment and open the remaining
   time to others. The time you actually used stays on record
-- **❌ 取り消す (Cancel)**: Drop the reserved slot entirely, leaving no record of the time used
+- **❌ キャンセル (Cancel)**: Drop the reserved slot entirely, leaving no record of the time used
 
 Use "End now" when you finish earlier than planned, and "Cancel" when you are not going to use
 the resource at all. On a slot of a recurring reservation, the button acts on that slot only;
@@ -202,11 +202,11 @@ reserved slot.
 
 - **Creating a recurring reservation**: one "🔁 新規定期予約" message, with the interval
   (such as "毎週 月・水")
-- **Cancelling a recurring reservation**: one "🗑️ 定期予約取り消し" message
+- **Cancelling a recurring reservation**: one "🗑️ 定期予約キャンセル" message
 - **A change reaching several reserved slots** (a new time of day, cutting it short):
   one "🔁 定期予約変更" message
 - **Changing or ending early a single reserved slot**: one "🔄 定期予約の予約枠を変更" message
-- **Cancelling a single reserved slot**: one "🗑️ 定期予約の予約枠を取り消し" message
+- **Cancelling a single reserved slot**: one "🗑️ 定期予約の予約枠をキャンセル" message
 - **A later slot coming into view as time passes**: nothing (no reservation was added)
 
 Notifications about a recurring reservation as a whole carry no buttons: the buttons act on one
@@ -230,11 +230,11 @@ GPUs are judged one at a time. Reserve eight and run one, and you hear about the
 If you are still using the rest, leave things as they are; if you are done with all of them,
 you can end the reservation and take out a smaller one.
 
-- **⏹️ 今で終了する (End now)**: End the reserved slot at that moment and open the remaining time
+- **⏹️ 今すぐ返却 (End now)**: End the reserved slot at that moment and open the remaining time
   to others (the time you used stays on record)
 - **✅ まだ使う (Still using it)**: You are about to use it — you won't be told about this slot for a while
-- **❌ 予約を取り消す (Cancel the reservation)**: Cancel a one-time reservation. On a slot of a
-  recurring reservation the button reads "❌ この予約枠だけ取り消す" (cancel this slot only), and
+- **❌ 予約をキャンセルする (Cancel the reservation)**: Cancel a one-time reservation. On a slot of a
+  recurring reservation the button reads "❌ この予約枠だけキャンセルする" (cancel this slot only), and
   the recurring reservation and its other slots stay
 
 This is not meant to rush you. It exists so a reserved slot you held and forgot about doesn't

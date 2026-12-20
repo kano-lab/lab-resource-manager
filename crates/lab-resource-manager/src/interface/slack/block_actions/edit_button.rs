@@ -60,7 +60,7 @@ where
     let slot = match app.usecases().get_reserved_slot.execute(&slot_id).await {
         Ok(slot) => slot,
         Err(ApplicationError::Repository(RepositoryError::NotFound)) => {
-            let text = "ℹ️ この予約枠はもうありません。取り消された可能性があります。";
+            let text = "ℹ️ この予約枠はもうありません。キャンセルされた可能性があります。";
             user_feedback::tell(app, &user.id, text.to_string()).await;
             return Ok(());
         }

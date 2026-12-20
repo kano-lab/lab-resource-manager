@@ -10,7 +10,7 @@
 // 通知に付く予約枠のボタン
 /// 予約枠の期間・備考を変更するボタンのアクション
 pub const ACTION_UPDATE_RESERVED_SLOT: &str = "edit_reservation";
-/// 予約枠を取り消すボタンのアクション
+/// 予約枠をキャンセルするボタンのアクション
 pub const ACTION_CANCEL_RESERVED_SLOT: &str = "cancel_reservation";
 /// 予約枠を今の時点で終了するボタンのアクション
 pub const ACTION_END_RESERVED_SLOT_EARLY: &str = "release_reservation_early";
@@ -20,7 +20,7 @@ pub const ACTION_END_RESERVED_SLOT_EARLY: &str = "release_reservation_early";
 pub const ACTION_IDLE_END_EARLY: &str = "idle_release_reservation";
 /// 使われていない予約枠をこれから使うと答えるボタンのアクション
 pub const ACTION_IDLE_KEEP: &str = "idle_keep_reservation";
-/// 使われていない予約枠を取り消すボタンのアクション
+/// 使われていない予約枠をキャンセルするボタンのアクション
 ///
 /// 今のDMにはこのボタンを置かない。送り済みのDMに残るボタンのために受け付けだけ残す。
 pub const ACTION_IDLE_CANCEL: &str = "idle_cancel_reservation";

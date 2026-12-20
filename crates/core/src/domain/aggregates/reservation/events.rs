@@ -6,7 +6,7 @@ use crate::domain::common::EmailAddress;
 /// 予約に起きた出来事
 ///
 /// # 出来事の出どころ
-/// 予約枠の取り消しのように、操作は起こした出来事を呼び出し元へ返す。
+/// 予約枠のキャンセルのように、操作は起こした出来事を呼び出し元へ返す。
 ///
 /// 予約チャンネルへ知らせる出来事は、それとは別に、保存先の変化から読み取る
 /// （`ReservationChangeInterpreter`）。カレンダーは人の手でも直接編集されるため、
@@ -21,7 +21,7 @@ pub enum ReservationEvent {
     ///
     /// 開始から終了した時点までは、使った時間として予約枠に残る。
     EndedEarly(Reservation),
-    /// 予約が取り消された
+    /// 予約がキャンセルされた
     Cancelled(Reservation),
     /// 定期予約の1つの予約枠の時間や備考が変わった（ほかの予約枠はそのまま）
     SlotChanged {
@@ -37,11 +37,11 @@ pub enum ReservationEvent {
         /// 締めたあとの予約枠
         slot: ReservedSlot,
     },
-    /// 定期予約の1つの予約枠が取り消された（予約とほかの予約枠は残る）
+    /// 定期予約の1つの予約枠がキャンセルされた（予約とほかの予約枠は残る）
     SlotCancelled {
-        /// 取り消したあとの予約
+        /// キャンセルしたあとの予約
         reservation: Reservation,
-        /// 取り消された予約枠（取り消す前の姿）
+        /// キャンセルされた予約枠（キャンセルする前の姿）
         slot: ReservedSlot,
     },
 }

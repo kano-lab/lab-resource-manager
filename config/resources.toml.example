@@ -19,7 +19,7 @@ channel_id = "C01234567..."
 # [servers.notifications.templates]
 # created = "{user}が{resource}を{time}使います"
 # updated = "{user}が予約を変更: {resource} {time}"
-# cancelled = "{user}が予約を取り消し: {resource}"
+# cancelled = "{user}が予約をキャンセル: {resource}"
 # conflict = "{user}が既に{resource}を{time}で予約済みです"
 #   - conflict: 単一の競合時に使用。{user}/{time}/{resource}は予約を試みた本人ではなく、
 #     競合した既存の予約枠の予約者・期間・リソースを指す
@@ -31,10 +31,10 @@ channel_id = "C01234567..."
 # 定期予約のテンプレートでは {recurrence}（繰り返しの規則）も使える。{time}は初回の予約枠の期間
 # recurring_created = "{user}が{resource}を定期予約: {recurrence} {time}"
 # recurring_updated = "{user}が定期予約を変更: {resource} {recurrence}"
-# recurring_cancelled = "{user}が定期予約を取り消し: {resource} {recurrence}"
-# 定期予約の予約枠が1つだけ変わったとき（今で終了を含む）・取り消されたとき
+# recurring_cancelled = "{user}が定期予約をキャンセル: {resource} {recurrence}"
+# 定期予約の予約枠が1つだけ変わったとき（今で終了を含む）・キャンセルされたとき
 # slot_updated = "{user}が定期予約の予約枠を変更: {resource} {time}"
-# slot_cancelled = "{user}が定期予約の予約枠を取り消し: {resource} {time}"
+# slot_cancelled = "{user}が定期予約の予約枠をキャンセル: {resource} {time}"
 
 # フォーマット設定（オプション）
 # [servers.notifications.format]
