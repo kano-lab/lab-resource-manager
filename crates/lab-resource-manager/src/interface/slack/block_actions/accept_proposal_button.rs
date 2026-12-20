@@ -1,13 +1,13 @@
 //! 事後予約提案の受諾ボタンハンドラ
 
 use crate::application::error::ApplicationError;
-use crate::domain::aggregates::reservation::value_objects::ResourceSelection;
+use crate::domain::aggregates::reservation::value_objects::{ReservedSlotId, ResourceSelection};
 use crate::domain::common::EmailAddress;
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::domain::services::reservation::errors::ResourceConflictError;
 use crate::infrastructure::reservation_proposal::ProposalAcceptPayload;
 use crate::interface::slack::app::SlackApp;
-use crate::interface::slack::utility::{conflict_message, interaction_reply};
+use crate::interface::slack::utility::{conflict_message, interaction_reply, reservation_summary};
 use chrono::Duration;
 use slack_morphism::prelude::*;
 use tracing::{error, info, warn};
@@ -33,7 +33,10 @@ where
 
     let outcome = create_reservation_from_payload(app, value).await;
     let feedback = match &outcome {
-        Ok(_) => "✅ 予約を作成しました".to_string(),
+        Ok(slot_id) => format!(
+            "✅ 予約しました\n\n{}",
+            reservation_summary::describe(app, slot_id).await
+        ),
         Err(failure) => {
             log_failure(failure);
             build_failure_message(app, failure).await
@@ -42,8 +45,10 @@ where
 
     let session = app.slack_client().open_session(app.bot_token());
 
-    // 受諾できたら提案メッセージのボタンを消す。押しても無駄だと分かるようにし、
-    // 連打そのものを減らす（重複防止はユースケース側で担保している）
+    // 受諾できたら、提案のメッセージを結果に書き換えてボタンを消す。押しても無駄だと
+    // 分かるようにし、連打そのものを減らす（重複防止はユースケース側で担保している）。
+    // 書き換えられたら、それが知らせになるので別に送らない
+    let mut notified = false;
     if let (true, Some((message_channel, message_ts))) = (
         outcome.is_ok(),
         interaction_reply::message_ref(block_actions),
@@ -54,16 +59,23 @@ where
             message_ts,
         );
         match session.chat_update(&settled).await {
-            Ok(updated) => info!(
-                channel = %updated.channel,
-                ts = %updated.ts,
-                "cleared the proposal buttons"
-            ),
+            Ok(updated) => {
+                notified = true;
+                info!(
+                    channel = %updated.channel,
+                    ts = %updated.ts,
+                    "settled the proposal with the result"
+                );
+            }
             // ボタンが残るだけで予約自体は成立しているため、失敗しても処理は続ける
             Err(e) => {
                 warn!(error = %e, "clearing the proposal buttons failed; the reservation still stands")
             }
         }
+    }
+
+    if notified {
+        return Ok(());
     }
 
     let post_req = SlackApiChatPostMessageRequest::new(
@@ -186,7 +198,7 @@ where
 async fn create_reservation_from_payload<R>(
     app: &SlackApp<R>,
     value: &str,
-) -> Result<(), AcceptFailure>
+) -> Result<ReservedSlotId, AcceptFailure>
 where
     R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
 {
@@ -207,7 +219,8 @@ where
     };
     let holder_email = EmailAddress::new(payload.holder_email)?;
 
-    app.usecases()
+    let slot_id = app
+        .usecases()
         .accept_reservation_proposal
         .execute(
             holder_email.clone(),
@@ -221,7 +234,7 @@ where
             error,
         })?;
 
-    Ok(())
+    Ok(slot_id)
 }
 
 #[cfg(test)]

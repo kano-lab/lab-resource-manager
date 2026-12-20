@@ -10,7 +10,7 @@ use crate::infrastructure::config::ResourceStyle;
 use crate::infrastructure::notifier::formatter::format_resources_styled;
 use crate::infrastructure::slack_direct_message::SlackDirectMessenger;
 use async_trait::async_trait;
-use chrono::Duration;
+use chrono::{DateTime, Duration, Local, Utc};
 use serde::{Deserialize, Serialize};
 use slack_morphism::prelude::*;
 use std::sync::Arc;
@@ -61,10 +61,7 @@ impl ReservationProposalNotifier for SlackReservationProposalNotifier {
     async fn propose(&self, proposal: ReservationProposal) -> Result<(), NotificationError> {
         let gpus = collect_gpus(&proposal)?;
 
-        let text = format!(
-            "⏱️ 予約なしでリソースを使用しています\n\n💻 使用中のリソース\n{}\n\nこのまま事後予約を作成しますか？",
-            format_resources_styled(proposal.resources(), ResourceStyle::Full)
-        );
+        let text = proposal_text(&proposal);
         let blocks = build_proposal_blocks(&proposal, &gpus, &text);
 
         let sent = self
@@ -139,7 +136,7 @@ fn build_proposal_blocks(
                 "type": "button",
                 "text": {
                     "type": "plain_text",
-                    "text": format_duration_label(*duration)
+                    "text": button_label(proposal.active_since(), *duration)
                 },
                 "action_id": format!(
                     "{}_{}",
@@ -171,6 +168,39 @@ fn build_proposal_blocks(
     })
 }
 
+/// 提案の本文
+///
+/// 事後予約は「使い始めた時刻から」になる。それを書かないと、「N時間」を今からと
+/// 読み違えられる。
+fn proposal_text(proposal: &ReservationProposal) -> String {
+    format!(
+        "⏱️ {} から予約なしでリソースを使用しています\n\n💻 使用中のリソース\n{}\n\n{} からの事後予約にしますか？使い終わる時刻を選んでください。",
+        format_moment(proposal.active_since()),
+        format_resources_styled(proposal.resources(), ResourceStyle::Full),
+        format_moment(proposal.active_since()),
+    )
+}
+
+/// 予約の終わりの時刻と長さを並べたボタンの文言（例: "〜17:20（4時間）"）
+fn button_label(active_since: DateTime<Utc>, duration: Duration) -> String {
+    let start = active_since.with_timezone(&Local);
+    let end = (active_since + duration).with_timezone(&Local);
+    let end_text = if end.date_naive() == start.date_naive() {
+        end.format("%H:%M").to_string()
+    } else {
+        end.format("%-m/%-d %H:%M").to_string()
+    };
+    format!("〜{}（{}）", end_text, format_duration_label(duration))
+}
+
+/// 時刻を短く（例: "12/20 13:20"）
+fn format_moment(moment: DateTime<Utc>) -> String {
+    moment
+        .with_timezone(&Local)
+        .format("%-m/%-d %H:%M")
+        .to_string()
+}
+
 /// 利用時間の候補を表示用ラベルに整形する（例: 60分 -> "1時間", 90分 -> "1時間30分"）
 fn format_duration_label(duration: Duration) -> String {
     let total_minutes = duration.num_minutes();
@@ -192,7 +222,7 @@ mod tests {
     };
     use crate::domain::aggregates::reservation::value_objects::Gpu;
     use crate::domain::common::EmailAddress;
-    use chrono::Utc;
+    use chrono::{TimeZone, Utc};
 
     fn sample_proposal(duration_candidates: Vec<Duration>) -> ReservationProposal {
         sample_proposal_with_devices(vec![0], duration_candidates)
@@ -303,6 +333,35 @@ mod tests {
         assert_eq!(
             listed, "Thalys / A100 / GPU:4\nThalys / A100 / GPU:5\nThalys / A100 / GPU:6",
             "枚数が増えても1行に詰めず、通知と同じ表現で並べる"
+        );
+    }
+
+    #[test]
+    fn the_message_says_since_when_the_reservation_would_start() {
+        let proposal = sample_proposal(vec![Duration::hours(1)]);
+        let since = proposal
+            .active_since()
+            .with_timezone(&Local)
+            .format("%-m/%-d %H:%M")
+            .to_string();
+
+        let text = proposal_text(&proposal);
+
+        assert!(text.contains(&format!("{since} から予約なしで")), "{text}");
+        assert!(text.contains(&format!("{since} からの事後予約")), "{text}");
+    }
+
+    #[test]
+    fn a_button_names_the_end_time_and_the_length() {
+        let since = Local
+            .with_ymd_and_hms(2027, 6, 7, 13, 20, 0)
+            .unwrap()
+            .with_timezone(&Utc);
+
+        assert_eq!(button_label(since, Duration::hours(4)), "〜17:20（4時間）");
+        assert_eq!(
+            button_label(since, Duration::hours(13)),
+            "〜6/8 02:20（13時間）"
         );
     }
 }
