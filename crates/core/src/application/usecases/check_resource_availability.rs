@@ -8,12 +8,14 @@ use crate::domain::services::reservation::availability::{self, ResourceAvailabil
 use std::sync::Arc;
 
 /// 指定期間における各リソースの空きを調べるユースケース
-pub struct CheckResourceAvailabilityUseCase<R: ReservedSlotQuery> {
+/// `R`には`dyn ReservedSlotQuery`も使える。予約を書く側と別の読み取り口（メモリ上の写しなど）を
+/// 渡したいとき、入口がリポジトリの具体的な型に縛られずに済む。
+pub struct CheckResourceAvailabilityUseCase<R: ReservedSlotQuery + ?Sized> {
     repository: Arc<R>,
     catalog: Arc<ResourceCatalog>,
 }
 
-impl<R: ReservedSlotQuery> CheckResourceAvailabilityUseCase<R> {
+impl<R: ReservedSlotQuery + ?Sized> CheckResourceAvailabilityUseCase<R> {
     /// 新しいCheckResourceAvailabilityUseCaseインスタンスを作成
     ///
     /// # Arguments

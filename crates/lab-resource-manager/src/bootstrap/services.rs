@@ -14,10 +14,13 @@ use crate::application::usecases::{
 };
 use crate::domain::aggregates::reservation::ResourceCatalog;
 use crate::domain::ports::ResourceUsageObserver;
+use crate::domain::ports::repositories::ReservedSlotQuery;
 use crate::infrastructure::config::{AppConfig, ResourceConfig, StorageConfig};
 use crate::infrastructure::repositories::{
     identity_link::JsonFileIdentityLinkRepository, mcp_token::JsonFileMcpTokenRepository,
     reservation::google_calendar::GoogleCalendarReservationRepository,
+    reservation::refresh_on_write::RefreshSnapshotOnWrite,
+    reservation::snapshot::ReservedSlotSnapshot,
 };
 use crate::infrastructure::resource_collection_access::GoogleCalendarAccessService;
 use crate::infrastructure::resource_usage_observer::SharedFileResourceUsageObserver;
@@ -25,12 +28,23 @@ use chrono::Duration;
 use std::sync::Arc;
 
 /// 予約を保存するリポジトリ
-pub(super) type Repository = GoogleCalendarReservationRepository;
+///
+/// 書き込みが成功したら、空きを答えるための写し（`slot_snapshot`）を読み直す。
+pub(super) type Repository = RefreshSnapshotOnWrite<GoogleCalendarReservationRepository>;
+
+/// 空きを答える写しが持つ範囲（今から過去へ）
+const SNAPSHOT_LOOKBACK_DAYS: i64 = 1;
+/// 空きを答える写しが持つ範囲（今から先へ）。`/free`と空きの検索が見る範囲を含む
+const SNAPSHOT_HORIZON_DAYS: i64 = 60;
+/// これより古くなった写しでは答えず、カレンダーに問い合わせる
+const SNAPSHOT_STALE_AFTER_MINUTES: i64 = 5;
 
 /// 入口と定期ジョブが共有する依存
 pub(super) struct Services {
     pub resource_config: Arc<ResourceConfig>,
     pub reservation_repo: Arc<Repository>,
+    /// 空きを答えるための、予約枠のメモリ上の写し
+    pub slot_snapshot: Arc<ReservedSlotSnapshot>,
     pub identity_repo: Arc<JsonFileIdentityLinkRepository>,
     pub mcp_token_repo: Arc<JsonFileMcpTokenRepository>,
     pub grant_access: Arc<GrantUserResourceAccessUseCase>,
@@ -49,7 +63,8 @@ pub(super) struct ReservationUseCases {
     pub update_slot: Arc<UpdateReservedSlotUseCase<Repository>>,
     pub cancel_slot: Arc<CancelReservedSlotUseCase<Repository>>,
     pub end_slot_early: Arc<EndReservedSlotEarlyUseCase<Repository>>,
-    pub check_availability: Arc<CheckResourceAvailabilityUseCase<Repository>>,
+    pub check_availability:
+        Arc<CheckResourceAvailabilityUseCase<dyn ReservedSlotQuery + Send + Sync>>,
 }
 
 impl Services {
@@ -71,7 +86,7 @@ impl Services {
         let identity_repo = Arc::new(JsonFileIdentityLinkRepository::new(
             app_config.identity_links_file.clone(),
         ));
-        let reservation_repo = Arc::new(
+        let calendar_repo = Arc::new(
             GoogleCalendarReservationRepository::new(
                 service_account_key,
                 resource_config.as_ref().clone(),
@@ -81,6 +96,16 @@ impl Services {
             .await
             .map_err(|e| format!("予約のカレンダーにつなげません: {e}"))?,
         );
+        let slot_snapshot = Arc::new(ReservedSlotSnapshot::new(
+            calendar_repo.clone(),
+            Duration::days(SNAPSHOT_LOOKBACK_DAYS),
+            Duration::days(SNAPSHOT_HORIZON_DAYS),
+            Duration::minutes(SNAPSHOT_STALE_AFTER_MINUTES),
+        ));
+        let reservation_repo = Arc::new(RefreshSnapshotOnWrite::new(
+            calendar_repo,
+            slot_snapshot.clone(),
+        ));
         let grant_access =
             build_grant_access(service_account_key, &storage_config, &identity_repo).await?;
         let observer = build_observer(app_config, &resource_config);
@@ -89,6 +114,7 @@ impl Services {
             describe_monitoring: build_describe_monitoring(app_config, observer.clone()),
             reservations: ReservationUseCases::new(
                 &reservation_repo,
+                slot_snapshot.clone(),
                 Arc::new(resource_config.catalog()),
             ),
             mcp_token_repo: Arc::new(JsonFileMcpTokenRepository::new(
@@ -99,6 +125,7 @@ impl Services {
             ))),
             resource_config,
             reservation_repo,
+            slot_snapshot,
             identity_repo,
             grant_access,
             observer,
@@ -107,7 +134,13 @@ impl Services {
 }
 
 impl ReservationUseCases {
-    fn new(repo: &Arc<Repository>, catalog: Arc<ResourceCatalog>) -> Self {
+    fn new(
+        repo: &Arc<Repository>,
+        slot_snapshot: Arc<ReservedSlotSnapshot>,
+        catalog: Arc<ResourceCatalog>,
+    ) -> Self {
+        // 空きの問い合わせだけを写しに向ける。作成・変更の競合の判定はカレンダーで行う
+        let availability_source: Arc<dyn ReservedSlotQuery + Send + Sync> = slot_snapshot;
         Self {
             create: Arc::new(CreateReservationUseCase::new(repo.clone(), catalog.clone())),
             accept_proposal: Arc::new(AcceptReservationProposalUseCase::new(
@@ -118,7 +151,7 @@ impl ReservationUseCases {
             cancel_slot: Arc::new(CancelReservedSlotUseCase::new(repo.clone())),
             end_slot_early: Arc::new(EndReservedSlotEarlyUseCase::new(repo.clone())),
             check_availability: Arc::new(CheckResourceAvailabilityUseCase::new(
-                repo.clone(),
+                availability_source,
                 catalog,
             )),
         }
