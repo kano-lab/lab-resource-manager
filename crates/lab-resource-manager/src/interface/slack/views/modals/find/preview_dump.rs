@@ -166,27 +166,18 @@ fn search(form: &FindForm, config: &ResourceConfig) -> Found {
     Found::Candidates(candidates, mentions())
 }
 
-fn write(name: &str, view: &SlackView) {
-    let dir = std::env::var("PREVIEW_DIR").expect("PREVIEW_DIR に出力先を指定する");
-    let mut value = serde_json::to_value(view).unwrap();
-    value.as_object_mut().unwrap().remove("private_metadata");
-    std::fs::write(
-        format!("{dir}/{name}.json"),
-        serde_json::to_string(&value).unwrap(),
-    )
-    .unwrap();
-}
+/// 研究室に近い作り物のデータで組み立てた、すべての画面（名前と画面）
+fn screens() -> Vec<(&'static str, SlackView)> {
+    let mut out = Vec::new();
+    let mut write = |name: &'static str, view: &SlackView| out.push((name, view.clone()));
 
-#[test]
-#[ignore]
-fn preview_dump() {
     let config = lab();
     let steps: Vec<Duration> = [120, 480, 1440, 4320, 7200]
         .into_iter()
         .map(Duration::minutes)
         .collect();
     let base = FindForm::with_length_steps(&steps);
-    let screens: Vec<(&str, FindForm)> = vec![
+    let forms: Vec<(&'static str, FindForm)> = vec![
         ("01_gpu", base.clone()),
         (
             "02_gpu_two_details",
@@ -229,7 +220,7 @@ fn preview_dump() {
             },
         ),
     ];
-    for (name, form) in &screens {
+    for (name, form) in &forms {
         let found = if form.when == When::At {
             Found::NotSearched("時刻を選んでください".to_string())
         } else {
@@ -281,4 +272,29 @@ fn preview_dump() {
             &config,
         ),
     );
+    out
+}
+
+#[test]
+#[ignore]
+fn preview_dump() {
+    let dir = std::env::var("PREVIEW_DIR").expect("PREVIEW_DIR に出力先を指定する");
+    for (name, view) in screens() {
+        let mut value = serde_json::to_value(&view).unwrap();
+        value.as_object_mut().unwrap().remove("private_metadata");
+        std::fs::write(
+            format!("{dir}/{name}.json"),
+            serde_json::to_string(&value).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn every_screen_stays_within_block_kit_limits() {
+    for (name, view) in screens() {
+        let value = serde_json::to_value(&view).unwrap();
+        let found = crate::interface::slack::views::block_kit_limits::violations(&value);
+        assert!(found.is_empty(), "{name}: {found:?}");
+    }
 }

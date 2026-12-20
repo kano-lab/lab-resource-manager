@@ -19,5 +19,7 @@
 //! - `messages`: メッセージブロック定義（確認メッセージ、エラーメッセージ）
 //! - `modals`: モーダルビュー定義（登録、予約、更新のモーダル）
 
+#[cfg(test)]
+pub(crate) mod block_kit_limits;
 pub mod messages;
 pub mod modals;
