@@ -104,6 +104,11 @@ fn details_narrow_the_gpu_search() {
         panic!("GPU を探す");
     };
     assert_eq!(requirement.server(), Some("Thalys"));
+    assert_eq!(
+        requirement.amount(),
+        GpuAmount::Count(NonZeroU32::new(2).unwrap()),
+        "選んだ GPU をすべて使う"
+    );
     assert_eq!(requirement.nvlink(), NvlinkPreference::Require);
     assert_eq!(
         filter,

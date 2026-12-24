@@ -177,3 +177,75 @@ fn candidates_name_who_yields_and_say_nvlink() {
     assert!(text.contains("NVLink"), "{text}");
     assert!(text.contains("計160GB"), "{text}");
 }
+
+/// 画面の中から、アクションIDが`action_id`の要素を持つブロックを探す
+fn block_with(value: &Value, action_id: &str) -> Option<Value> {
+    let holds = |v: &Value| v["action_id"] == action_id;
+    if holds(&value["element"])
+        || value["elements"]
+            .as_array()
+            .is_some_and(|elements| elements.iter().any(holds))
+    {
+        return Some(value.clone());
+    }
+    match value {
+        Value::Array(items) => items.iter().find_map(|v| block_with(v, action_id)),
+        Value::Object(map) => map.values().find_map(|v| block_with(v, action_id)),
+        _ => None,
+    }
+}
+
+fn screen(form: &FindForm) -> Value {
+    serde_json::to_value(build(form, &none(), &config(), now())).unwrap()
+}
+
+#[test]
+fn a_typed_count_is_reported_as_it_is_typed() {
+    let count = block_with(&screen(&FindForm::default()), ACTION_FIND_COUNT).unwrap();
+
+    let triggers = &count["element"]["dispatch_action_config"]["trigger_actions_on"];
+    assert!(
+        triggers
+            .as_array()
+            .unwrap()
+            .contains(&json!("on_character_entered")),
+        "{count}"
+    );
+}
+
+#[test]
+fn searching_by_memory_empties_the_count_and_does_not_require_it() {
+    let by_count = screen(&FindForm::default());
+    let by_memory = screen(&FindForm {
+        amount: Amount::MemoryGb(160),
+        ..FindForm::default()
+    });
+
+    let count = block_with(&by_memory, ACTION_FIND_COUNT).unwrap();
+    assert_eq!(count["optional"], json!(true));
+    assert!(count["element"].get("initial_value").is_none(), "{count}");
+    for action in [ACTION_FIND_COUNT, ACTION_FIND_MEMORY] {
+        assert_ne!(
+            block_with(&by_count, action).unwrap()["block_id"],
+            block_with(&by_memory, action).unwrap()["block_id"],
+            "block_id が同じだと、Slack が前の値を残す"
+        );
+    }
+}
+
+#[test]
+fn picked_devices_replace_the_count_and_memory_inputs() {
+    let form = FindForm {
+        server: Some("Thalys".to_string()),
+        devices: vec![0, 1],
+        details_open: true,
+        ..FindForm::default()
+    };
+
+    let view = screen(&form);
+
+    assert!(view.to_string().contains("2台をすべて使います"), "{view}");
+    assert!(block_with(&view, ACTION_FIND_COUNT).is_none());
+    assert!(block_with(&view, ACTION_FIND_MEMORY).is_none());
+    assert!(view.get("submit").is_none(), "入力欄が無い");
+}

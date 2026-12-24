@@ -55,11 +55,19 @@ where
     let form = form_update::apply(form, &action_id, &changed);
     let updated = refreshed_view(app, &form).await;
     debug!(action_id = %action_id, "refreshing the find-availability modal");
+    // 数は1文字ごとに届く。`hash`を付けると、続けて入れた2文字目が断られ、画面の数と
+    // 探した数が食い違うので、付けずに書き換える
+    let typed_number = matches!(action_id.as_str(), ACTION_FIND_COUNT | ACTION_FIND_PEOPLE);
+    let hash = if typed_number {
+        None
+    } else {
+        modal.hash.clone()
+    };
     modals::update_if_unchanged(
         app.slack_client(),
         app.bot_token(),
         &container.view_id,
-        modal.hash.clone(),
+        hash,
         updated,
     )
     .await

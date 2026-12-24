@@ -84,7 +84,7 @@ pub struct FindForm {
     pub server: Option<String>,
     /// 必要な GPU
     pub amount: Amount,
-    /// GPU を1台ずつ選ぶ（`server`のデバイス番号）
+    /// GPU を1台ずつ選ぶ（`server`のデバイス番号）。選んだら、その全部を使う（`amount`は使わない）
     pub devices: Vec<u32>,
     /// 部屋を選ぶ（`None`なら利用人数で探す）
     pub room: Option<String>,
@@ -187,9 +187,14 @@ impl FindForm {
     /// 数を入れる欄があるか（あればモーダルに送信ボタンが要る）
     pub fn has_number_input(&self) -> bool {
         match self.kind {
-            Kind::Gpu => true,
+            Kind::Gpu => !self.picks_devices(),
             Kind::Room => self.room.is_none(),
         }
+    }
+
+    /// GPU を1台ずつ選んでいるか
+    pub fn picks_devices(&self) -> bool {
+        self.among().is_some()
     }
 
     /// 検索を組み立てる。まだ組み立てられない入力（日時の指定が途中など）なら`Err`で理由を返す
@@ -273,6 +278,13 @@ impl FindForm {
 
     fn requirement(&self) -> Result<GpuRequirement, &'static str> {
         let amount = match self.amount {
+            // 1台ずつ選んだら、選んだ GPU をすべて使う
+            _ if self.picks_devices() => GpuAmount::Count(
+                u32::try_from(self.devices.len())
+                    .ok()
+                    .and_then(NonZeroU32::new)
+                    .ok_or("GPU を選んでください")?,
+            ),
             Amount::Gpus(count) => {
                 GpuAmount::Count(NonZeroU32::new(count).ok_or("台数は1以上にしてください")?)
             }

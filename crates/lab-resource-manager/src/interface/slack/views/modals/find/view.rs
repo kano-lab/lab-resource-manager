@@ -126,7 +126,10 @@ fn select(
     select
 }
 
-/// 数を入れる欄（Enter で知らせる）
+/// 数を入れる欄（数字を入れるたびに知らせる）
+///
+/// Enter だけで知らせると、入れたあとにほかのボタンを押したとき、画面には入れた数が
+/// 残るのに前の数で探してしまう（ボタンの知らせから、入力途中の値は読めない）。
 fn number_input(
     block_id: &str,
     action_id: &str,
@@ -140,7 +143,7 @@ fn number_input(
         "is_decimal_allowed": false,
         "min_value": "1",
         "max_value": max.to_string(),
-        "dispatch_action_config": {"trigger_actions_on": ["on_enter_pressed"]},
+        "dispatch_action_config": {"trigger_actions_on": ["on_character_entered", "on_enter_pressed"]},
     });
     if let Some(initial) = initial {
         element["initial_value"] = json!(initial.to_string());
@@ -217,6 +220,18 @@ fn gpu_rows(form: &FindForm, config: &ResourceConfig) -> Vec<Vec<(Value, &'stati
             .map(|s| (s.name.clone(), s.name.clone())),
     );
     let current = form.server.clone().unwrap_or_default();
+    let server_row = vec![
+        label("サーバー"),
+        (
+            button_row("find_server", ROW_SERVER, &servers, &current),
+            "wide",
+        ),
+    ];
+    if form.picks_devices() {
+        let text = format!("詳細設定で選んだ {}台をすべて使います", form.devices.len());
+        let chosen = json!({"type": "section", "text": {"type": "mrkdwn", "text": text}});
+        return vec![server_row, vec![label("必要な GPU"), (chosen, "wide")]];
+    }
     let max_devices = config
         .servers
         .iter()
@@ -227,6 +242,15 @@ fn gpu_rows(form: &FindForm, config: &ResourceConfig) -> Vec<Vec<(Value, &'stati
         Amount::Gpus(n) => (Some(n), None),
         Amount::MemoryGb(gb) => (None, Some(gb.to_string())),
     };
+    // Slack は同じ block_id の欄に、前に入れた値を残す。台数と VRAM のどちらで探すかで
+    // block_id を変え、使わない方の欄を空にする
+    let (count_block, memory_block) = match form.amount {
+        Amount::Gpus(_) => ("find_count", "find_memory_unused"),
+        Amount::MemoryGb(_) => ("find_count_unused", "find_memory"),
+    };
+    let mut count_input = number_input(count_block, ACTION_FIND_COUNT, "台数", max_devices, count);
+    // VRAM で探すときは台数を入れなくても送信できるようにする
+    count_input["optional"] = json!(count.is_none());
     let memory_select = select(
         ACTION_FIND_MEMORY,
         "または 必要 VRAM 量から検索",
@@ -237,20 +261,11 @@ fn gpu_rows(form: &FindForm, config: &ResourceConfig) -> Vec<Vec<(Value, &'stati
         memory.as_deref(),
     );
     vec![
-        vec![
-            label("サーバー"),
-            (
-                button_row("find_server", ROW_SERVER, &servers, &current),
-                "wide",
-            ),
-        ],
+        server_row,
         vec![
             label("必要な GPU"),
-            (
-                number_input("find_count", ACTION_FIND_COUNT, "台数", max_devices, count),
-                "standard",
-            ),
-            (actions("find_memory", vec![memory_select]), "standard"),
+            (count_input, "standard"),
+            (actions(memory_block, vec![memory_select]), "standard"),
         ],
     ]
 }
