@@ -9,8 +9,8 @@
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
 use crate::interface::slack::block_actions::find_modal;
-use crate::interface::slack::slack_client::{messages, modals};
-use crate::interface::slack::utility::availability_report;
+use crate::interface::slack::slack_client::{messages::Placement, modals};
+use crate::interface::slack::utility::{availability_delivery, availability_report};
 use crate::interface::slack::views::messages::availability::NOW;
 use chrono::NaiveDate;
 use slack_morphism::prelude::*;
@@ -35,13 +35,14 @@ where
         return Ok(());
     };
 
-    let content = match selection {
+    let report = match selection {
         DaySelection::Now => availability_report::now_view(app).await?,
         DaySelection::Day(date) => availability_report::day_view(app, date).await?,
     };
 
     debug!(selection = ?selection, "replacing the availability message");
-    messages::replace_ephemeral(app.http_client(), response_url, content).await;
+    availability_delivery::deliver(app.http_client(), response_url, report, Placement::Replace)
+        .await;
 
     Ok(())
 }

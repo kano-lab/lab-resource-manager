@@ -2,8 +2,9 @@
 
 use crate::domain::ports::repositories::{ReservationRepository, ReservedSlotQuery};
 use crate::interface::slack::app::SlackApp;
-use crate::interface::slack::async_execution::background_task;
-use crate::interface::slack::utility::availability_report;
+use crate::interface::slack::slack_client::messages::Placement;
+use crate::interface::slack::utility::availability_report::AvailabilityReport;
+use crate::interface::slack::utility::{availability_delivery, availability_report};
 use slack_morphism::prelude::*;
 use std::sync::Arc;
 use tracing::{debug, error};
@@ -15,6 +16,7 @@ use tracing::{debug, error};
 ///
 /// 空きを調べるには全リソースのカレンダーを読む必要があり、Slackがコマンドに求める
 /// 3秒の応答期限を超えることがある。そのためコマンドにはすぐ応答し、結果は後から届ける。
+/// 「処理中」のような仮のメッセージは、結果の上に残り続けるため返さない。
 pub async fn handle<R>(
     app: &Arc<SlackApp<R>>,
     event: SlackCommandEvent,
@@ -25,19 +27,23 @@ where
     debug!(slack_user = %event.user_id, "checking resource availability");
 
     let report_app = Arc::clone(app);
-    let report = async move {
-        availability_report::now_view(&report_app)
+    app.task_tracker().spawn(async move {
+        let report = availability_report::now_view(&report_app)
             .await
             .unwrap_or_else(|e| {
                 error!(command = "/free", error = %e, "slash command failed");
-                SlackMessageContent::new().with_text(format!("エラー: {}", e))
-            })
-    };
+                AvailabilityReport::text(
+                    SlackMessageContent::new().with_text(format!("エラー: {}", e)),
+                )
+            });
+        availability_delivery::deliver(
+            report_app.http_client(),
+            &event.response_url,
+            report,
+            Placement::New,
+        )
+        .await;
+    });
 
-    Ok(background_task::respond_later(
-        app.task_tracker(),
-        app.http_client().clone(),
-        event.response_url,
-        report,
-    ))
+    Ok(SlackCommandEventResponse::new(SlackMessageContent::new()))
 }

@@ -9,7 +9,7 @@
 //! 探しているのは空いている時間であり、埋まっているものを一覧しても手数が増えるだけです。
 
 use super::days::DayOption;
-use super::{context, day_actions, format_resource, section};
+use super::{context, day_actions, format_resource, picture_blocks, section};
 use crate::domain::common::TimePeriod;
 use crate::domain::services::reservation::availability::ResourceAvailability;
 use crate::infrastructure::notifier::formatter::to_zoned;
@@ -25,6 +25,7 @@ use slack_morphism::prelude::*;
 /// * `today` - 表示タイムゾーンでの今日
 /// * `options` - 日を切り替える選択肢
 /// * `timezone` - 時刻表示に使うタイムゾーン名
+/// * `pictures` - アップロード済みのタイムライン画像。空なら文字だけで示す
 pub fn build(
     availabilities: &[ResourceAvailability],
     window: &TimePeriod,
@@ -32,9 +33,11 @@ pub fn build(
     today: NaiveDate,
     options: &[DayOption],
     timezone: Option<&str>,
+    pictures: &[SlackFileId],
 ) -> SlackMessageContent {
     let heading = heading(date, today);
     let mut blocks: Vec<SlackBlock> = vec![section(format!("*{}*", heading))];
+    blocks.extend(picture_blocks(pictures, &heading));
 
     let (free, fully_booked): (Vec<_>, Vec<_>) = availabilities
         .iter()
@@ -75,7 +78,7 @@ pub fn build(
 ///
 /// 今日を見ているときは、過ぎた時間を除いて表示していることを添える。
 /// 断らないと、午後に見た「終日」が朝からの意味に読める。
-fn heading(date: NaiveDate, today: NaiveDate) -> String {
+pub fn heading(date: NaiveDate, today: NaiveDate) -> String {
     let day = super::days::heading_for(date, today);
 
     if date == today {
@@ -226,6 +229,7 @@ mod tests {
             date(2),
             &[],
             TOKYO,
+            &[],
         ));
 
         assert!(text.contains("終日"), "{text}");
@@ -244,6 +248,7 @@ mod tests {
             date(2),
             &[],
             TOKYO,
+            &[],
         ));
 
         assert!(
@@ -268,6 +273,7 @@ mod tests {
             date(2),
             &[],
             TOKYO,
+            &[],
         ));
 
         assert!(text.contains("09:00〜15:00"), "{text}");
@@ -286,6 +292,7 @@ mod tests {
             date(2),
             &[],
             TOKYO,
+            &[],
         ));
 
         assert!(text.contains("この日は空きなし"), "{text}");
@@ -309,6 +316,7 @@ mod tests {
             date(2),
             &[],
             TOKYO,
+            &[],
         ));
 
         assert!(
@@ -323,7 +331,7 @@ mod tests {
         let window = TimePeriod::new(jst(2, 14), jst(3, 0)).unwrap();
         let availabilities = availabilities(&[gpu(0)], &[], &window);
 
-        let content = build(&availabilities, &window, date(2), date(2), &[], TOKYO);
+        let content = build(&availabilities, &window, date(2), date(2), &[], TOKYO, &[]);
 
         assert!(
             content.text.as_deref().unwrap().contains("いま以降"),

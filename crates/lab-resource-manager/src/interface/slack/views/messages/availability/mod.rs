@@ -12,11 +12,15 @@
 //!
 //! - `day`: ある一日の空き時間帯メッセージ
 //! - `days`: 表示する日の選択肢
-//! - `grid`: GPUの埋まり具合を表す記号の表
+//! - `grid`: GPUの埋まり具合を表す記号の表（画像を出せないときに使う）
+//! - `timeline`: 空き時間帯を表す画像
+//! - `typeface`: 画像に使うフォントと文字幅の計測
 
 pub mod day;
 pub mod days;
 mod grid;
+pub mod timeline;
+mod typeface;
 
 use crate::domain::aggregates::reservation::value_objects::{ReservedSlotId, Resource};
 use crate::domain::common::EmailAddress;
@@ -44,12 +48,14 @@ pub const NOW: &str = "now";
 /// * `timezone` - 時刻表示に使うタイムゾーン名。未指定ならボットのローカル時刻
 /// * `holder_displays` - 予約者の表示名。解決できなかった予約者はメールアドレスで表示する
 /// * `day_options` - 表示する日を切り替える選択肢
+/// * `pictures` - アップロード済みのタイムライン画像。空なら記号の表で示す
 pub fn build(
     availabilities: &[ResourceAvailability],
     now: DateTime<Utc>,
     timezone: Option<&str>,
     holder_displays: &HashMap<EmailAddress, String>,
     day_options: &[DayOption],
+    pictures: &[SlackFileId],
 ) -> SlackMessageContent {
     if availabilities.is_empty() {
         return SlackMessageContent::new()
@@ -63,7 +69,11 @@ pub fn build(
         blocks.push(section(line));
     }
 
-    if let Some(rendered) = grid::render(&servers_of(availabilities, now)) {
+    if !pictures.is_empty() {
+        // 画像が見えない環境や読み上げでも、どれが空いているかは伝わるようにする
+        blocks.extend(free_gpu_line(availabilities, now).map(section));
+        blocks.extend(picture_blocks(pictures, &headline));
+    } else if let Some(rendered) = grid::render(&servers_of(availabilities, now)) {
         blocks.push(section(format!("```\n{}\n```", rendered)));
         blocks.push(context(format!(
             "`{}` 空き 　`{}` 使用中",
@@ -229,6 +239,43 @@ fn earliest_free_line(
         format_resource(resource),
         format_moment(free_at, now, timezone)
     ))
+}
+
+/// いま空いているGPU（1行）
+///
+/// 空いているGPUがなければ`None`。
+fn free_gpu_line(availabilities: &[ResourceAvailability], now: DateTime<Utc>) -> Option<String> {
+    let free: Vec<Resource> = availabilities
+        .iter()
+        .filter(|availability| {
+            matches!(availability.resource(), Resource::Gpu(_)) && availability.is_free_at(now)
+        })
+        .map(|availability| availability.resource().clone())
+        .collect();
+
+    if free.is_empty() {
+        return None;
+    }
+
+    Some(format!(
+        "✅ {}",
+        format_resources_styled(&free, ResourceStyle::Compact).replace('\n', " / ")
+    ))
+}
+
+/// アップロード済みの画像を並べるブロック
+fn picture_blocks(pictures: &[SlackFileId], alt_text: &str) -> Vec<SlackBlock> {
+    pictures
+        .iter()
+        .map(|file_id| {
+            SlackBlock::Image(SlackImageBlock::new(
+                SlackImageUrlOrFile::SlackFile {
+                    slack_file: file_id.clone().into(),
+                },
+                alt_text.to_string(),
+            ))
+        })
+        .collect()
 }
 
 /// 表に渡すサーバーとデバイスの状態を設定順に集める

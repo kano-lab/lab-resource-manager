@@ -32,36 +32,58 @@ pub async fn send_followup(
     }
 }
 
-/// エフェメラルメッセージを、いま表示されているものと差し替える
+/// 応答をどこに出すか
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    /// 新しいメッセージとして出す
+    New,
+    /// いま表示されているメッセージと差し替える
+    ///
+    /// ボタンを押した結果を新しいメッセージとして積むと、古い状態が残ったまま
+    /// ボタンだけが増えていく。同じ場所を書き換えることで、画面は常に1つになる。
+    Replace,
+}
+
+/// response URLに、本人だけに見えるメッセージを送る
 ///
-/// ボタンを押した結果を新しいメッセージとして積むと、古い状態が残ったまま
-/// ボタンだけが増えていく。同じ場所を書き換えることで、画面は常に1つになる。
+/// Slackは内容を断るとき、エラーのステータスのほか、200のまま`ok: false`を
+/// 返すことがある。どちらも失敗として返す。
 ///
 /// # 引数
 /// * `http_client` - HTTP client
 /// * `response_url` - Slack response URL from the event
-/// * `content` - 差し替える内容
-pub async fn replace_ephemeral(
+/// * `content` - 送信する内容
+/// * `placement` - 新しく出すか、差し替えるか
+pub async fn respond(
     http_client: &reqwest::Client,
     response_url: &SlackResponseUrl,
-    content: SlackMessageContent,
-) {
-    let payload = serde_json::json!({
-        "text": content.text,
-        "blocks": content.blocks,
-        "response_type": "ephemeral",
-        "replace_original": true
-    });
+    content: &SlackMessageContent,
+    placement: Placement,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // 空の項目を送らないよう、Slackの応答形式そのままで直列化する
+    let mut payload = serde_json::to_value(
+        SlackCommandEventResponse::new(content.clone())
+            .with_response_type(SlackMessageResponseType::Ephemeral),
+    )?;
+    if placement == Placement::Replace {
+        payload["replace_original"] = true.into();
+    }
 
-    match http_client
+    let response = http_client
         .post(response_url.0.as_str())
         .json(&payload)
         .send()
-        .await
-    {
-        Ok(_) => debug!("ephemeral message replaced"),
-        Err(e) => error!(error = %e, "replacing the ephemeral message failed"),
+        .await?;
+    let status = response.status();
+    let body = response.text().await?;
+    let refused =
+        serde_json::from_str::<serde_json::Value>(&body).is_ok_and(|answer| answer["ok"] == false);
+    if !status.is_success() || refused {
+        return Err(format!("{status}: {body}").into());
     }
+
+    debug!("ephemeral message sent");
+    Ok(())
 }
 
 /// エフェメラルメッセージを送信（ユーザーのみに表示）
@@ -75,41 +97,8 @@ pub async fn send_ephemeral(
     response_url: &SlackResponseUrl,
     message: String,
 ) {
-    post_ephemeral(
-        http_client,
-        response_url,
-        SlackMessageContent::new().with_text(message),
-    )
-    .await;
-}
-
-/// ブロックを含む内容を、エフェメラルメッセージとして送信（ユーザーのみに表示）
-///
-/// response URLは期限切れなどでSlackに断られても通信自体は成功するため、
-/// ステータスコードまで確かめて失敗を記録する。
-///
-/// # 引数
-/// * `http_client` - HTTP client
-/// * `response_url` - Slack response URL from the event
-/// * `content` - 送信する内容
-pub async fn post_ephemeral(
-    http_client: &reqwest::Client,
-    response_url: &SlackResponseUrl,
-    content: SlackMessageContent,
-) {
-    // 空の項目を送らないよう、Slackの応答形式そのままで直列化する
-    let payload = SlackCommandEventResponse::new(content)
-        .with_response_type(SlackMessageResponseType::Ephemeral);
-
-    let result = http_client
-        .post(response_url.0.as_str())
-        .json(&payload)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status);
-
-    match result {
-        Ok(_) => debug!("ephemeral message sent"),
-        Err(e) => error!(error = %e, "sending the ephemeral message failed"),
+    let content = SlackMessageContent::new().with_text(message);
+    if let Err(e) = respond(http_client, response_url, &content, Placement::New).await {
+        error!(error = %e, "sending the ephemeral message failed");
     }
 }

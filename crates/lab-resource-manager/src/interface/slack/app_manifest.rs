@@ -91,10 +91,11 @@ pub const SLASH_COMMANDS: &[SlashCommandSpec] = &[
 ///
 /// - `chat:write`: 予約通知の投稿、操作結果の返信、送信済みメッセージの書き換え
 /// - `commands`: スラッシュコマンドを受け取る
+/// - `files:write`: `/free`の画像をアップロードし、古くなったら消す（なければ文字だけで答える）
 /// - `im:write`: 事後予約の提案などを本人へ届けるDMチャンネルを開く
 ///
 /// Block Kitのユーザー選択（`/link-user`）はSlackが解決するため、`users:read`は要らない。
-pub const BOT_SCOPES: &[&str] = &["chat:write", "commands", "im:write"];
+pub const BOT_SCOPES: &[&str] = &["chat:write", "commands", "files:write", "im:write"];
 
 /// 例として配る見え方の既定値
 ///

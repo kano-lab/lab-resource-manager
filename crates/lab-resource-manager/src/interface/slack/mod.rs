@@ -19,7 +19,6 @@
 //! - `view_submissions`: モーダル送信ハンドラ（フォーム送信時の処理）
 //! - `utility`: ユーティリティ関数
 //! - `slack_client`: Slack API クライアント（モーダル操作、メッセージ送信）
-//! - `async_execution`: バックグラウンドタスク管理（非同期処理）
 //! - `views`: UIコンポーネント定義（モーダル、メッセージのビルダー）
 //! - `constants`: アクションID、コールバックIDなどの定数
 //!
@@ -35,7 +34,6 @@
 
 pub mod app;
 pub mod app_manifest;
-pub mod async_execution;
 pub mod block_actions;
 pub mod constants;
 pub mod dependencies;

@@ -12,13 +12,16 @@ use crate::domain::services::reservation::availability::{AvailabilityState, Reso
 use crate::infrastructure::config::ResourceConfig;
 use crate::infrastructure::notifier::formatter::{start_of_day, to_zoned};
 use crate::interface::slack::app::SlackApp;
+use crate::interface::slack::slack_client::pictures;
 use crate::interface::slack::utility::user_resolver;
 use crate::interface::slack::views::messages::availability as availability_message;
 use crate::interface::slack::views::messages::availability::days::{self, DayOption};
+use crate::interface::slack::views::messages::availability::{day, timeline};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use slack_morphism::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
+use tracing::warn;
 
 /// 空きを調べる範囲の長さ
 ///
@@ -27,10 +30,44 @@ use std::sync::Arc;
 /// 選べる日の範囲もこれに従う。データのない日を選ばせないため。
 pub const LOOKAHEAD_DAYS: i64 = 7;
 
+/// いまの空きを画像に描く長さ
+const PICTURE_HOURS: i64 = 24;
+/// 画像を待つ上限。超えたら文字だけで答える
+const PICTURE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// 空き状況の応答
+pub struct AvailabilityReport {
+    /// 画像つきの内容。画像を用意できなければ`None`
+    pub with_pictures: Option<SlackMessageContent>,
+    /// 文字だけの内容
+    pub text_only: SlackMessageContent,
+}
+
+impl AvailabilityReport {
+    /// 文字だけの応答
+    pub fn text(content: SlackMessageContent) -> Self {
+        Self {
+            with_pictures: None,
+            text_only: content,
+        }
+    }
+
+    /// 画像があれば、それを載せた内容も組み立てる
+    fn compose(
+        pictures: &[SlackFileId],
+        build: impl Fn(&[SlackFileId]) -> SlackMessageContent,
+    ) -> Self {
+        Self {
+            with_pictures: (!pictures.is_empty()).then(|| build(pictures)),
+            text_only: build(&[]),
+        }
+    }
+}
+
 /// いまの空き状況メッセージを組み立てる
 pub async fn now_view<R>(
     app: &SlackApp<R>,
-) -> Result<SlackMessageContent, Box<dyn std::error::Error + Send + Sync>>
+) -> Result<AvailabilityReport, Box<dyn std::error::Error + Send + Sync>>
 where
     R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
 {
@@ -39,16 +76,28 @@ where
     let window = TimePeriod::new(now, now + Duration::days(LOOKAHEAD_DAYS))?;
 
     let availabilities = availabilities_in(app, &window).await?;
-    let holder_displays =
-        resolve_holder_displays(&availabilities, now, &app.repositories().identity_link).await;
+    let title = format!(
+        "{} から{}時間の空き",
+        to_zoned(now, timezone.as_deref()).format("%-m月%-d日 %H:%M"),
+        PICTURE_HOURS
+    );
+    let axis = TimePeriod::new(now, now + Duration::hours(PICTURE_HOURS))?;
+    let (holder_displays, pictures) = tokio::join!(
+        resolve_holder_displays(&availabilities, now, &app.repositories().identity_link),
+        upload_timeline(app, title, &availabilities, axis, timezone.clone()),
+    );
+    let day_options = day_options(now, timezone.as_deref());
 
-    Ok(availability_message::build(
-        &availabilities,
-        now,
-        timezone.as_deref(),
-        &holder_displays,
-        &day_options(now, timezone.as_deref()),
-    ))
+    Ok(AvailabilityReport::compose(&pictures, |pictures| {
+        availability_message::build(
+            &availabilities,
+            now,
+            timezone.as_deref(),
+            &holder_displays,
+            &day_options,
+            pictures,
+        )
+    }))
 }
 
 /// ある一日の空き時間帯メッセージを組み立てる
@@ -57,7 +106,7 @@ where
 pub async fn day_view<R>(
     app: &SlackApp<R>,
     date: NaiveDate,
-) -> Result<SlackMessageContent, Box<dyn std::error::Error + Send + Sync>>
+) -> Result<AvailabilityReport, Box<dyn std::error::Error + Send + Sync>>
 where
     R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
 {
@@ -68,14 +117,83 @@ where
 
     let availabilities = availabilities_in(app, &window).await?;
 
-    Ok(availability_message::day::build(
+    let today = today_in(now, timezone.as_deref());
+    let pictures = upload_timeline(
+        app,
+        day::heading(date, today),
         &availabilities,
-        &window,
-        date,
-        today_in(now, timezone.as_deref()),
-        &day_options(now, timezone.as_deref()),
-        timezone.as_deref(),
-    ))
+        window.clone(),
+        timezone.clone(),
+    )
+    .await;
+    let day_options = day_options(now, timezone.as_deref());
+
+    Ok(AvailabilityReport::compose(&pictures, |pictures| {
+        day::build(
+            &availabilities,
+            &window,
+            date,
+            today,
+            &day_options,
+            timezone.as_deref(),
+            pictures,
+        )
+    }))
+}
+
+/// 空き時間帯の画像を描いてアップロードする
+///
+/// 画像は補助なので、失敗しても応答は止めず、空を返して文字だけで答えさせる。
+async fn upload_timeline<R>(
+    app: &SlackApp<R>,
+    title: String,
+    availabilities: &[ResourceAvailability],
+    axis: TimePeriod,
+    timezone: Option<String>,
+) -> Vec<SlackFileId>
+where
+    R: ReservationRepository + ReservedSlotQuery + Send + Sync + 'static,
+{
+    let availabilities = availabilities.to_vec();
+    let work = async {
+        let alt_text = title.clone();
+        // 描画はCPUを使い続けるため、他の処理を待たせない場所で行う
+        let rendered = tokio::task::spawn_blocking(move || {
+            timeline::render(&title, &availabilities, &axis, timezone.as_deref())
+        })
+        .await??;
+        if rendered.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        pictures::upload(
+            app.slack_client(),
+            app.bot_token(),
+            app.http_client(),
+            rendered,
+            &alt_text,
+        )
+        .await
+    };
+
+    match tokio::time::timeout(PICTURE_TIMEOUT, work).await {
+        Ok(Ok(files)) => {
+            pictures::delete_later(
+                Arc::clone(app.slack_client()),
+                app.bot_token().clone(),
+                files.clone(),
+            );
+            files
+        }
+        Ok(Err(e)) => {
+            warn!(error = %e, "no availability picture; answering in text (does the app have files:write?)");
+            Vec::new()
+        }
+        Err(_) => {
+            warn!("the availability picture took too long; answering in text");
+            Vec::new()
+        }
+    }
 }
 
 /// 指定した範囲における全リソースの空き
