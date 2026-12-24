@@ -11,6 +11,7 @@ use crate::domain::services::reservation::Candidate;
 use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 /// 候補を探す範囲の既定（日）
@@ -42,7 +43,7 @@ pub struct FindCandidatesParams {
     /// これまでに始める（省略時は earliest_start の14日後、最長60日後）
     #[serde(default)]
     pub latest_start: Option<DateTime<Utc>>,
-    /// GPU の台数（vram_gb と同時には指定しない。どちらも省略なら1台）
+    /// GPU の台数（vram_gb と同時には指定しない。どちらも省略なら1台、device_numbers を指定したときはその全部）
     #[serde(default)]
     pub gpus: Option<u32>,
     /// 必要な VRAM の合計（GB）
@@ -117,7 +118,8 @@ impl FindCandidatesParams {
                 GpuMemory::from_gb(gb).ok_or("vram_gb は1以上にしてください")?,
             ),
             (count, None) => GpuAmount::Count(
-                NonZeroU32::new(count.unwrap_or(1)).ok_or("gpus は1以上にしてください")?,
+                NonZeroU32::new(count.unwrap_or_else(|| self.chosen_devices()))
+                    .ok_or("gpus は1以上にしてください")?,
             ),
         };
         let nvlink = match self.nvlink {
@@ -125,6 +127,12 @@ impl FindCandidatesParams {
             NvlinkDto::Require => NvlinkPreference::Require,
         };
         Ok(GpuRequirement::new(self.server.clone(), amount, false).with_nvlink(nvlink))
+    }
+
+    /// 番号で選んだ GPU の台数（選んでいなければ1台）
+    fn chosen_devices(&self) -> u32 {
+        let chosen: BTreeSet<u32> = self.device_numbers.iter().flatten().copied().collect();
+        u32::try_from(chosen.len()).unwrap_or(u32::MAX).max(1)
     }
 
     fn gpu_filter(&self) -> Result<CandidateFilter, String> {
@@ -239,6 +247,28 @@ mod tests {
         assert_eq!(filter, CandidateFilter::default());
         assert_eq!(length, Duration::hours(2));
         assert_eq!(starts.end() - starts.start(), Duration::days(14));
+    }
+
+    #[test]
+    fn chosen_devices_are_all_wanted_unless_a_count_is_given() {
+        let amount = |json: &str| match params(json).request(now()) {
+            Ok(FindRequest::Gpus(requirement, ..)) => requirement.amount(),
+            _ => panic!("GPU を探す"),
+        };
+        let count = |n| GpuAmount::Count(NonZeroU32::new(n).unwrap());
+
+        assert_eq!(
+            amount(
+                r#"{"resource_type":"gpu","length_minutes":60,"server":"Thalys","device_numbers":[0,1,2]}"#
+            ),
+            count(3)
+        );
+        assert_eq!(
+            amount(
+                r#"{"resource_type":"gpu","length_minutes":60,"server":"Thalys","device_numbers":[0,1,2],"gpus":2}"#
+            ),
+            count(2)
+        );
     }
 
     #[test]
