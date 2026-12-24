@@ -48,6 +48,7 @@
       "bot": [
         "chat:write",
         "commands",
+        "files:write",
         "im:write"
       ]
     },

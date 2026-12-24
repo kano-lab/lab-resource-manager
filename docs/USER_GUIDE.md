@@ -352,7 +352,9 @@ See [Getting Started](#2-reserve-a-resource) for the full walkthrough.
 /free
 ```
 
-Lists the resources you can use right now. The reply is visible only to you and is not posted to the channel.
+Lists the resources you can use right now and draws the next 24 hours as a picture. The buttons below
+switch to another day. If the picture cannot be shown, the reply is text only. The reply is visible only
+to you and is not posted to the channel.
 
 ### `/mcp-token`
 

@@ -60,13 +60,17 @@ cargo run --bin slack-app-manifest -- --format json
 
 `--lang` switches only the wording; the commands and scopes are the same either way.
 
-Three bot token scopes are required.
+Four bot token scopes are required.
 
 | Scope | What it is for |
 | --- | --- |
 | `commands` | Receiving slash commands |
 | `chat:write` | Posting reservation notifications, replying to actions, rewriting sent messages |
+| `files:write` | Uploading the `/free` picture and deleting it a day later |
 | `im:write` | Opening the DM channel used to reach someone directly |
+
+The bot also works without `files:write`; `/free` then answers in text only. When updating from
+3.4 or earlier, add `files:write` to the App Manifest and reinstall the app to get the picture.
 
 The bot runs in Socket Mode, so no Request URL is needed. The app-level token (`xapp-`)
 needs `connections:write`, which is issued from Basic Information rather than the manifest.

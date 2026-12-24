@@ -387,6 +387,7 @@ fn the_message_answers_before_it_details() {
         TOKYO,
         &no_displays(),
         &[],
+        &[],
     );
 
     assert_eq!(
@@ -403,7 +404,7 @@ fn the_message_answers_before_it_details() {
 
 #[test]
 fn a_lab_with_no_resources_configured_says_so() {
-    let content = build(&[], now(), TOKYO, &no_displays(), &[]);
+    let content = build(&[], now(), TOKYO, &no_displays(), &[], &[]);
 
     assert_eq!(
         content.text.as_deref(),
@@ -438,7 +439,8 @@ fn the_reserve_button_appears_only_when_a_gpu_is_free() {
             now(),
             TOKYO,
             &HashMap::new(),
-            &days
+            &days,
+            &[]
         )),
         "部屋しか空いていないのにGPUの予約へ誘わない"
     );
@@ -447,6 +449,39 @@ fn the_reserve_button_appears_only_when_a_gpu_is_free() {
         now(),
         TOKYO,
         &HashMap::new(),
-        &days
+        &days,
+        &[]
     )));
+}
+
+#[test]
+fn a_picture_takes_the_place_of_the_grid_but_free_gpus_stay_in_words() {
+    let availabilities = availabilities(
+        &[gpu("gpu-server-1", 0), gpu("gpu-server-1", 1)],
+        &[reservation(
+            "sato@example.com",
+            vec![gpu("gpu-server-1", 1)],
+            jst(1, 10),
+            jst(1, 18),
+        )],
+    );
+    let picture = SlackFileId::new("F0TEST".to_string());
+
+    let content = build(
+        &availabilities,
+        now(),
+        TOKYO,
+        &no_displays(),
+        &[],
+        &[picture],
+    );
+
+    let json = serde_json::to_string(&content).unwrap();
+    assert!(json.contains(r#""slack_file":{"id":"F0TEST"}"#), "{json}");
+    let text = rendered(&content);
+    assert!(!text.contains("```"), "記号の表は出さない: {text}");
+    assert!(
+        text.contains("✅ gpu-server-1 0"),
+        "画像が見えなくても空きが分かる: {text}"
+    );
 }

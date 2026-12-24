@@ -58,13 +58,17 @@ cargo run --bin slack-app-manifest -- --format json --lang ja
 
 `--lang` は説明文の言語だけを切り替えます。コマンドとスコープはどちらでも同じです。
 
-必要なBotトークンスコープは3つです。
+必要なBotトークンスコープは4つです。
 
 | スコープ | 用途 |
 | --- | --- |
 | `commands` | スラッシュコマンドを受け取る |
 | `chat:write` | 予約通知の投稿、操作結果の返信、送信済みメッセージの書き換え |
+| `files:write` | `/free`の画像をアップロードし、1日後に消す |
 | `im:write` | 事後予約の提案などを本人へ届けるDMチャンネルを開く |
+
+`files:write`がなくてもボットは動き、`/free`は画像の代わりに文字だけで答えます。3.4以前から
+更新した場合は、App Manifestに`files:write`を足してアプリを再インストールすると画像が出ます。
 
 Socket Modeで動作するため、Request URLの設定は不要です。App-Level Token（`xapp-`）には
 `connections:write` が必要で、これはマニフェストではなくBasic Informationから発行します。

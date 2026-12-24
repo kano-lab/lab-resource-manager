@@ -25,6 +25,9 @@ reqwest = { version = "0.12.24", default-features = false, features = [
   "json",
   "rustls-tls",
 ] }
+# Draws the /free timeline. Fonts come from assets/, so system fonts are not needed.
+resvg = { version = "0.45", default-features = false, features = ["text"] }
+ttf-parser = "0.25"
 rustls = { version = "0.23", features = ["aws_lc_rs"] }
 serde.workspace = true
 serde_json = "1.0.145"

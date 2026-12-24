@@ -18,11 +18,15 @@
 //! | `views.update` | `modals::update()` |
 //! | `chat.postMessage` | `messages::send_followup()` |
 //! | `chat.postEphemeral` | `messages::send_ephemeral()` |
+//! | `files.getUploadURLExternal` / `files.completeUploadExternal` | `pictures::upload()` |
+//! | `files.delete` | `pictures::delete_later()` |
 //!
 //! ## モジュール
 //!
 //! - `messages`: メッセージ送信（通常メッセージ、エフェメラルメッセージ）
 //! - `modals`: モーダル操作（開く、更新）
+//! - `pictures`: 画像のアップロードと削除
 
 pub mod messages;
 pub mod modals;
+pub mod pictures;
