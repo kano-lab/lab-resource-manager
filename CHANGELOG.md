@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.5.0](https://github.com/kano-lab/lab-resource-manager/compare/v3.4.1...v3.5.0) - 2026-12-24
+
+### Added
+
+- show /free availability as a timeline picture ([#282](https://github.com/kano-lab/lab-resource-manager/pull/282))
+
+### Fixed
+
+- search for exactly the GPUs asked for in the find-availability screen ([#280](https://github.com/kano-lab/lab-resource-manager/pull/280))
+
 ## [3.4.1](https://github.com/kano-lab/lab-resource-manager/compare/v3.4.0...v3.4.1) - 2026-12-20
 
 ### Fixed
